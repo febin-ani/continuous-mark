@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- KaTeX for LaTeX Math -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Mermaid.js for Diagrams -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.min.js"></script>
+
+  <style>
+    /* Theme color variables */
+    :root {
+      {{ theme_variables }}
+      
+      /* Dynamic User Customizations */
+      {{ custom_variables }}
+    }
+
+    /* Print & Zero Page-Break Reset */
+    @page {
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background-color: var(--page-bg);
+      color: var(--text-color);
+      font-family: var(--font-family);
+      line-height: var(--line-height, 1.68);
+      font-size: var(--base-font-size, 15px);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Document container */
+    #continuous-document {
+      width: {{ width_px }}px;
+      margin: 0 auto;
+      padding: {{ padding_px }}px;
+      background-color: var(--container-bg);
+      border-left: 1px solid var(--outer-border, transparent);
+      border-right: 1px solid var(--outer-border, transparent);
+    }
+
+    /* Typography */
+    h1, h2, h3, h4, h5, h6 {
+      color: var(--heading-color);
+      font-weight: 700;
+      margin-top: 1.8em;
+      margin-bottom: 0.6em;
+      line-height: 1.3;
+    }
+
+    h1 {
+      font-size: calc(2.1em * var(--heading-scale, 1.0));
+      border-bottom: 2px solid var(--border-color);
+      padding-bottom: 0.35em;
+      margin-top: 0.5em;
+    }
+
+    h2 {
+      font-size: calc(1.55em * var(--heading-scale, 1.0));
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 0.3em;
+    }
+
+    h3 { font-size: calc(1.28em * var(--heading-scale, 1.0)); }
+    h4 { font-size: calc(1.1em * var(--heading-scale, 1.0)); }
+    h5 { font-size: calc(0.95em * var(--heading-scale, 1.0)); text-transform: uppercase; letter-spacing: 0.05em; }
+    h6 { font-size: calc(0.88em * var(--heading-scale, 1.0)); color: var(--muted-color); }
+
+    p {
+      margin: 1em 0;
+    }
+
+    a {
+      color: var(--link-color);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+      transition: border-color 0.2s;
+    }
+
+    a:hover {
+      border-bottom-color: var(--link-color);
+    }
+
+    strong {
+      font-weight: 600;
+      color: var(--heading-color);
+    }
+
+    hr {
+      height: 2px;
+      padding: 0;
+      margin: 2.2em 0;
+      background-color: var(--border-color);
+      border: 0;
+    }
+
+    blockquote {
+      margin: 1.5em 0;
+      padding: 0.6em 1.2em;
+      color: var(--muted-color);
+      border-left: 4px solid var(--accent-color);
+      background-color: var(--quote-bg);
+      border-radius: 0 var(--border-radius, 8px) var(--border-radius, 8px) 0;
+      font-style: italic;
+    }
+
+    blockquote p {
+      margin: 0.4em 0;
+    }
+
+    /* Lists */
+    ul, ol {
+      padding-left: 2em;
+      margin: 1em 0;
+    }
+
+    li {
+      margin: 0.35em 0;
+    }
+
+    li::marker {
+      color: var(--muted-color);
+    }
+
+    /* Task lists */
+    .task-list-item {
+      list-style-type: none;
+      margin-left: -1.4em;
+      display: flex;
+      align-items: baseline;
+      gap: 0.5em;
+    }
+
+    .task-checkbox {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid var(--border-color);
+      border-radius: 4px;
+      outline: none;
+      cursor: default;
+      position: relative;
+      top: 2px;
+      background-color: var(--container-bg);
+      flex-shrink: 0;
+    }
+
+    .task-checkbox:checked {
+      background-color: var(--accent-color);
+      border-color: var(--accent-color);
+    }
+
+    .task-checkbox:checked::after {
+      content: '';
+      position: absolute;
+      left: 4px;
+      top: 1px;
+      width: 4px;
+      height: 8px;
+      border: solid white;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin: 1.8em 0;
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius, 8px);
+      overflow: hidden;
+      font-size: 0.94em;
+    }
+
+    thead th {
+      background-color: var(--table-th-bg);
+      color: var(--heading-color);
+      font-weight: 600;
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 2px solid var(--border-color);
+      border-right: 1px solid var(--border-color);
+    }
+
+    thead th:last-child {
+      border-right: none;
+    }
+
+    tbody td {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border-color);
+      border-right: 1px solid var(--border-color);
+      color: var(--text-color);
+      vertical-align: top;
+    }
+
+    tbody td:last-child {
+      border-right: none;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:nth-child(even) td {
+      background-color: var(--table-zebra-bg);
+    }
+
+    /* Code Blocks and Inline Code */
+    code {
+      font-family: 'JetBrains Mono', Consolas, Monaco, monospace;
+      font-size: var(--code-font-size, 0.88em);
+      padding: 3px 6px;
+      border-radius: 5px;
+      background-color: var(--inline-code-bg);
+      border: 1px solid var(--border-color);
+      color: var(--inline-code-color);
+    }
+
+    .codehilite {
+      margin: 1.6em 0;
+      border-radius: var(--border-radius, 8px);
+      background-color: var(--code-bg);
+      border: 1px solid var(--border-color);
+      overflow-x: auto;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+
+    .codehilite pre {
+      margin: 0;
+      padding: 16px 20px;
+      font-family: 'JetBrains Mono', Consolas, Monaco, monospace;
+      font-size: var(--code-font-size, 0.88em);
+      line-height: 1.65;
+      background: transparent !important;
+    }
+
+    .codehilite code {
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: 1em;
+    }
+
+    /* Pygments Highlight Rules */
+    {{ pygments_css }}
+
+    /* Callouts / Admonitions */
+    .callout {
+      margin: 1.6em 0;
+      padding: 14px 18px;
+      border-radius: var(--border-radius, 8px);
+      border-left: 4.5px solid;
+      background-color: var(--callout-bg);
+      font-size: 0.95em;
+    }
+
+    .callout-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .callout-icon {
+      flex-shrink: 0;
+    }
+
+    .callout-body > *:first-child { margin-top: 0; }
+    .callout-body > *:last-child { margin-bottom: 0; }
+
+    .callout-note {
+      border-left-color: #0969da;
+      background-color: var(--callout-note-bg);
+      color: var(--callout-note-text);
+    }
+    .callout-note .callout-title { color: #0969da; }
+
+    .callout-tip {
+      border-left-color: #1a7f37;
+      background-color: var(--callout-tip-bg);
+      color: var(--callout-tip-text);
+    }
+    .callout-tip .callout-title { color: #1a7f37; }
+
+    .callout-important {
+      border-left-color: #8250df;
+      background-color: var(--callout-important-bg);
+      color: var(--callout-important-text);
+    }
+    .callout-important .callout-title { color: #8250df; }
+
+    .callout-warning {
+      border-left-color: #9a6700;
+      background-color: var(--callout-warning-bg);
+      color: var(--callout-warning-text);
+    }
+    .callout-warning .callout-title { color: #9a6700; }
+
+    .callout-caution {
+      border-left-color: #d1242f;
+      background-color: var(--callout-caution-bg);
+      color: var(--callout-caution-text);
+    }
+    .callout-caution .callout-title { color: #d1242f; }
+
+    /* Mermaid Diagrams */
+    .mermaid-container {
+      display: flex;
+      justify-content: center;
+      margin: 2em 0;
+      padding: 16px;
+      background-color: var(--diagram-bg, var(--container-bg));
+      border: 1px solid var(--border-color);
+      border-radius: var(--border-radius, 8px);
+      overflow-x: auto;
+    }
+
+    /* LaTeX Math */
+    .katex-display-math {
+      display: flex;
+      justify-content: center;
+      margin: 1.5em 0;
+      overflow-x: auto;
+      padding: 10px 0;
+    }
+
+    /* Images */
+    img {
+      max-width: 100%;
+      height: auto;
+      border-radius: var(--border-radius, 8px);
+      margin: 1.2em 0;
+      display: block;
+    }
+
+    /* Header & Footer banner */
+    .doc-meta-header {
+      padding-bottom: 1.5em;
+      margin-bottom: 2em;
+      border-bottom: 1px dashed var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--muted-color);
+      font-size: 0.85em;
+    }
+
+    .doc-meta-footer {
+      padding-top: 2em;
+      margin-top: 3em;
+      border-top: 1px dashed var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted-color);
+      font-size: 0.82em;
+    }
+
+    /* User Custom CSS Injected Here */
+    {{ custom_css }}
+
+    /* Print media overrides to disable ANY page breaks */
+    @media print {
+      body {
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      #continuous-document {
+        margin: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      * {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="continuous-document">
+    {% if show_header %}
+    <div class="doc-meta-header">
+      <span>{{ header_title }}</span>
+      <span>Continuous Note • ContinuousMark</span>
+    </div>
+    {% endif %}
+
+    {{ content_html }}
+
+    {% if show_footer %}
+    <div class="doc-meta-footer">
+      <span>{{ footer_text }}</span>
+      <span id="timestamp-placeholder">{{ timestamp }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function() {
+      // Initialize KaTeX auto-render if available
+      if (window.renderMathInElement) {
+        renderMathInElement(document.getElementById('continuous-document'), {
+          delimiters: [
+            {left: '$$', right: '$$', display: true},
+            {left: '$', right: '$', display: false}
+          ],
+          throwOnError: false
+        });
+      }
+
+      // Initialize Mermaid diagrams
+      if (window.mermaid) {
+        mermaid.initialize({
+          startOnLoad: true,
+          theme: '{{ mermaid_theme }}',
+          securityLevel: 'loose'
+        });
+      }
+    });
+  </script>
+</body>
+</html>

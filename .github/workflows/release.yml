@@ -1,0 +1,103 @@
+name: Release Windows Software
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (without leading v)"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $ver = "${{ inputs.version }}"
+          } else {
+            $ver = "${{ github.ref_name }}".TrimStart("v")
+          }
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-build.txt
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build and Sign Release Artifacts
+        shell: pwsh
+        env:
+          SIGN_PFX_B64: ${{ secrets.WINDOWS_SIGNING_CERT_PFX }}
+          SIGN_PFX_PWD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          if ($env:SIGN_PFX_B64) {
+            $pfxFile = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+            [IO.File]::WriteAllBytes($pfxFile, [Convert]::FromBase64String($env:SIGN_PFX_B64))
+            try {
+              powershell -ExecutionPolicy Bypass -File packaging\build_release.ps1 `
+                -Version $ver `
+                -PfxPath $pfxFile `
+                -PfxPassword $env:SIGN_PFX_PWD
+            } finally {
+              if (Test-Path $pfxFile) { Remove-Item $pfxFile -Force }
+            }
+          } else {
+            Write-Host "WINDOWS_SIGNING_CERT_PFX secret not set; building unsigned release artifacts."
+            powershell -ExecutionPolicy Bypass -File packaging\build_release.ps1 `
+              -Version $ver `
+              -SkipSigning
+          }
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ContinuousMark-${{ steps.meta.outputs.version }}-windows
+          path: release/*
+
+      - name: Check if release already exists
+        id: check_release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exists = $false
+          if ("${{ github.ref }}" -like "refs/tags/v*") {
+            gh release view "${{ github.ref_name }}" *> $null
+            if ($LASTEXITCODE -eq 0) { $exists = $true }
+          }
+          echo "exists=$($exists.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.check_release.outputs.exists != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release/*

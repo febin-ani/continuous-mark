@@ -1,0 +1,37 @@
+# Python / Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+*.egg
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build & Release artifacts (published via GitHub Releases, not tracked in Git)
+build/
+dist/
+release/
+*.exe
+*.msi
+*.cer
+*.pfx
+*.p12
+*.snk
+*.pdf
+*.zip
+!continuous-mark-vscode-1.0.0.vsix
+
+# Generated packaging metadata
+packaging/version_info*.txt
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
