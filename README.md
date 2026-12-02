@@ -80,12 +80,9 @@ Inject any custom CSS rules directly into the continuous renderer for unlimited 
 ## 📦 Packaging, Code Signing & Releases
 
 ### Windows Installer & Portable Builds
-Pre-built Windows releases include:
+Pre-built Windows releases on the **Releases** tab ship as signed `.exe` files:
 - `ContinuousMark-Setup-<version>.exe` — Windows installer (Start Menu shortcut, optional Desktop shortcut, optional `continuousmark-cli` in `PATH`, and Uninstaller)
 - `ContinuousMark-Portable-<version>.exe` — Single-file portable Desktop Studio
-- `ContinuousMark-Portable-<version>-win64.zip` — Portable ZIP with `ContinuousMark.exe` + `continuousmark-cli.exe`
-- `SHA256SUMS.txt` — SHA-256 checksums for all release files
-- `ContinuousMark-Publisher-Public.cer` — Public code-signing certificate (public key only)
 
 ### Build & Sign Locally
 1. Install runtime + build dependencies:
@@ -97,14 +94,13 @@ Pre-built Windows releases include:
    ```powershell
    powershell -ExecutionPolicy Bypass -File packaging\build_release.ps1 -Version "1.0.0"
    ```
-   All outputs are placed in `release/`. Verify signatures and checksums with:
+   The signed `.exe` outputs are placed in `release/`. Verify signatures with:
    ```powershell
    Get-AuthenticodeSignature release\*.exe
-   Get-FileHash release\*.exe, release\*.zip -Algorithm SHA256
    ```
 
 > **Note on Self-Signed Certificates & SmartScreen:**  
-> Releases signed with a self-signed certificate (`CN=Febin Ani`) embed a valid Authenticode SHA-256 signature and timestamp, and can be verified against `ContinuousMark-Publisher-Public.cer` + `SHA256SUMS.txt`. Because a self-signed certificate is not issued by a public Certificate Authority, Windows SmartScreen or other PCs will show an untrusted-publisher prompt unless the public `.cer` is imported into `Trusted Root Certification Authorities` / `Trusted Publishers`, or a CA-issued / Azure Trusted Signing certificate is configured via `WINDOWS_SIGNING_CERT_PFX` and `WINDOWS_SIGNING_CERT_PASSWORD` in GitHub Actions Secrets.
+> Releases signed with a self-signed certificate (`CN=Febin Ani`) embed a valid Authenticode SHA-256 signature and DigiCert timestamp. Because a self-signed certificate is not issued by a public Certificate Authority, Windows SmartScreen or other PCs may show an untrusted-publisher prompt unless a CA-issued / Azure Trusted Signing certificate is configured via `WINDOWS_SIGNING_CERT_PFX` and `WINDOWS_SIGNING_CERT_PASSWORD` in GitHub Actions Secrets.
 
 ### Automated GitHub Releases
 Tagging a commit (`v*`) triggers `.github/workflows/release.yml` on `windows-latest` to build the EXEs, installer, checksums, and publish a GitHub Release.

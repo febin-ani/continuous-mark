@@ -120,32 +120,9 @@ if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 $SetupExe = Join-Path $ReleaseDir "ContinuousMark-Setup-$Version.exe"
 Invoke-CodeSign -FilePath $SetupExe
 
-Write-Host "=== [6/6] Packaging portable artifacts and SHA-256 checksums ===" -ForegroundColor Cyan
+Write-Host "=== [6/6] Finalizing signed release executables ===" -ForegroundColor Cyan
 $PortableExe = Join-Path $ReleaseDir "ContinuousMark-Portable-$Version.exe"
 Copy-Item $GuiExe $PortableExe -Force
-
-$PortableStage = Join-Path $BuildDir "portable_stage"
-New-Item -ItemType Directory -Path $PortableStage -Force | Out-Null
-Copy-Item $GuiExe (Join-Path $PortableStage "ContinuousMark.exe")
-Copy-Item $CliExe (Join-Path $PortableStage "continuousmark-cli.exe")
-Copy-Item (Join-Path $RootDir "README.md") (Join-Path $PortableStage "README.md")
-Copy-Item (Join-Path $RootDir "LICENSE") (Join-Path $PortableStage "LICENSE")
-
-$PortableZip = Join-Path $ReleaseDir "ContinuousMark-Portable-$Version-win64.zip"
-Compress-Archive -Path (Join-Path $PortableStage "*") -DestinationPath $PortableZip -Force
-
-if ($SigningCert) {
-    $PublicCer = Join-Path $ReleaseDir "ContinuousMark-Publisher-Public.cer"
-    Export-Certificate -Cert $SigningCert -FilePath $PublicCer -Type CERT | Out-Null
-}
-
-# Generate SHA256SUMS.txt
-$ChecksumLines = Get-ChildItem -Path $ReleaseDir -File | Sort-Object Name | ForEach-Object {
-    $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $($_.Name)"
-}
-$ChecksumFile = Join-Path $ReleaseDir "SHA256SUMS.txt"
-$ChecksumLines | Out-File -FilePath $ChecksumFile -Encoding ascii
 
 Write-Host ""
 Write-Host "Release build complete! Artifacts in $ReleaseDir :" -ForegroundColor Green
