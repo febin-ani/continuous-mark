@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ContinuousMark Studio — Zero-Break Continuous PDF</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  
+  <!-- KaTeX for live preview math -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Mermaid.js for live preview diagrams -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.min.js"></script>
+</head>
+<body class="theme-app-dark">
+
+  <!-- Main App Header -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+            <polyline points="10 9 9 9 8 9"></polyline>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">ContinuousMark</span>
+          <span class="brand-badge">Zero Page Breaks</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Control Bar -->
+    <div class="header-center">
+      <div class="control-group">
+        <label for="theme-select" class="control-label">Theme</label>
+        <select id="theme-select" class="app-select">
+          <option value="github-light">GitHub Light</option>
+          <option value="github-dark">GitHub Dark</option>
+          <option value="notion">Notion Warm</option>
+          <option value="academic">Academic Paper</option>
+          <option value="dracula">Dracula</option>
+          <option value="nord">Nord Frost</option>
+          <option value="obsidian">Obsidian Slate</option>
+          <option value="tokyo-night">Tokyo Night</option>
+          <option value="sunset-warm">Sunset Warm</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="width-select" class="control-label">Width</label>
+        <select id="width-select" class="app-select">
+          <option value="720">Compact (720px)</option>
+          <option value="850" selected>Standard (850px)</option>
+          <option value="1000">Wide (1000px)</option>
+          <option value="1200">Ultra-Wide (1200px)</option>
+        </select>
+      </div>
+
+      <button id="btn-toggle-customizer" class="btn btn-customizer" title="Customize Colors, Typography & Layout">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Customizer</span>
+        <span class="customizer-badge" id="customizer-badge" style="display:none;">Active</span>
+      </button>
+    </div>
+
+    <!-- Right Actions -->
+    <div class="header-right">
+      <button id="btn-batch-modal" class="btn btn-secondary" title="Convert multiple markdown files at once">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+        </svg>
+        <span>Batch ZIP</span>
+      </button>
+
+      <button id="btn-browser-print" class="btn btn-secondary" title="Open native browser print dialog">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="6 9 6 2 18 2 18 9"></polyline>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+          <rect x="6" y="14" width="12" height="8"></rect>
+        </svg>
+        <span>Print</span>
+      </button>
+
+      <button id="btn-export-pdf" class="btn btn-primary" title="Export as single continuous vector PDF">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Export Continuous PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Secondary Toolbar -->
+  <div class="app-toolbar">
+    <div class="toolbar-left">
+      <input type="file" id="file-input" accept=".md,.markdown,.txt" style="display: none;">
+      <button id="btn-open-file" class="toolbar-btn" title="Open Markdown File">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+        <span>Open File</span>
+      </button>
+
+      <div class="sample-dropdown-container">
+        <select id="sample-select" class="toolbar-select">
+          <option value="" disabled selected>Load Sample Note...</option>
+          <option value="comprehensive_notes">Engineering Architecture (Full Showcase)</option>
+          <option value="cheatsheet">Developer Quick Cheat Sheet</option>
+        </select>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <!-- Quick formatting helpers -->
+      <button class="tool-fmt-btn" data-fmt="h2" title="Insert Heading 2">H2</button>
+      <button class="tool-fmt-btn" data-fmt="bold" title="Bold Text"><strong>B</strong></button>
+      <button class="tool-fmt-btn" data-fmt="italic" title="Italic Text"><em>I</em></button>
+      <button class="tool-fmt-btn" data-fmt="table" title="Insert Table">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+      </button>
+      <button class="tool-fmt-btn" data-fmt="code" title="Insert Code Block">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+      </button>
+      <button class="tool-fmt-btn" data-fmt="callout" title="Insert Callout Note">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+      </button>
+      <button class="tool-fmt-btn" data-fmt="math" title="Insert Math Equation">$$</button>
+      <button class="tool-fmt-btn" data-fmt="checklist" title="Insert Checklist">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+      </button>
+      <button id="btn-clear" class="toolbar-btn text-muted" title="Clear Editor">Clear</button>
+    </div>
+
+    <div class="toolbar-right">
+      <div class="metrics-badge">
+        <span class="pulse-dot"></span>
+        <span id="metric-continuous-status">1 Continuous Page</span>
+      </div>
+      <div class="metrics-badge height-badge" title="Dynamic measured content height">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+        <span id="metric-height">Height: Measuring...</span>
+      </div>
+      <div class="metrics-badge" title="Word count">
+        <span id="metric-words">0 words</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Split Workspace -->
+  <main class="app-workspace">
+    <!-- Left: Markdown Editor -->
+    <section class="editor-pane">
+      <div class="pane-header">
+        <span class="pane-title">MARKDOWN EDITOR</span>
+        <span class="drop-hint">Drop .md file here</span>
+      </div>
+      <div class="editor-container" id="drop-zone">
+        <textarea id="markdown-input" spellcheck="false" placeholder="Type or paste your Markdown notes here, or drag & drop a .md file..."></textarea>
+        <div id="drop-overlay" class="drop-overlay">
+          <div class="drop-modal">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            <p>Drop your Markdown file to import</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Resizer Divider -->
+    <div class="pane-resizer" id="pane-resizer"></div>
+
+    <!-- Right: Live Continuous Preview -->
+    <section class="preview-pane">
+      <div class="pane-header">
+        <span class="pane-title">CONTINUOUS PREVIEW (ZERO BREAKS)</span>
+        <div class="preview-mode-tag">
+          <span id="preview-width-label">850px Canvas</span>
+        </div>
+      </div>
+      <div class="preview-viewport" id="preview-viewport">
+        <!-- The live continuous canvas -->
+        <div id="preview-stage" class="preview-stage">
+          <iframe id="preview-frame" title="Continuous Preview"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide-Out Customizer Panel -->
+    <aside id="customizer-drawer" class="customizer-drawer">
+      <div class="customizer-header">
+        <div class="customizer-title-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <h3>Design & Customization</h3>
+        </div>
+        <button id="btn-close-customizer" class="btn-icon">&times;</button>
+      </div>
+
+      <div class="customizer-tabs">
+        <button class="custom-tab-btn active" data-tab="tab-typography">Typography</button>
+        <button class="custom-tab-btn" data-tab="tab-colors">Colors</button>
+        <button class="custom-tab-btn" data-tab="tab-layout">Layout</button>
+        <button class="custom-tab-btn" data-tab="tab-css">Custom CSS</button>
+      </div>
+
+      <div class="customizer-content">
+        <!-- Tab 1: Typography -->
+        <div id="tab-typography" class="tab-pane active">
+          <div class="setting-item">
+            <label class="setting-label">Font Family</label>
+            <select id="cust-font-family" class="app-select full-width">
+              <option value="'Inter', -apple-system, sans-serif">Inter (Modern Sans)</option>
+              <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans (Geometric)</option>
+              <option value="'Outfit', sans-serif">Outfit (Clean Editorial)</option>
+              <option value="'Merriweather', 'Georgia', serif">Merriweather (Academic Serif)</option>
+              <option value="'JetBrains Mono', monospace">JetBrains Mono (Technical)</option>
+              <option value="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">System Native Sans</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <div class="slider-header">
+              <label class="setting-label">Base Font Size</label>
+              <span id="val-font-size" class="slider-val">15px</span>
+            </div>
+            <input type="range" id="cust-font-size" min="12" max="22" value="15" step="0.5" class="app-slider">
+          </div>
+
+          <div class="setting-item">
+            <div class="slider-header">
+              <label class="setting-label">Heading Scale</label>
+              <span id="val-heading-scale" class="slider-val">1.0x</span>
+            </div>
+            <input type="range" id="cust-heading-scale" min="0.8" max="1.5" value="1.0" step="0.05" class="app-slider">
+          </div>
+
+          <div class="setting-item">
+            <div class="slider-header">
+              <label class="setting-label">Line Height</label>
+              <span id="val-line-height" class="slider-val">1.68</span>
+            </div>
+            <input type="range" id="cust-line-height" min="1.3" max="2.2" value="1.68" step="0.04" class="app-slider">
+          </div>
+
+          <div class="setting-item">
+            <div class="slider-header">
+              <label class="setting-label">Code Font Size</label>
+              <span id="val-code-font-size" class="slider-val">0.88em</span>
+            </div>
+            <input type="range" id="cust-code-font-size" min="0.75" max="1.15" value="0.88" step="0.02" class="app-slider">
+          </div>
+        </div>
+
+        <!-- Tab 2: Colors -->
+        <div id="tab-colors" class="tab-pane">
+          <p class="section-note">Customize any specific color element. Clear to revert to the base theme default.</p>
+
+          <div class="color-grid">
+            <div class="color-item">
+              <label>Paper Background</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-container-bg" class="color-picker-input">
+                <span id="txt-container-bg" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-container-bg">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Outer Canvas Background</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-page-bg" class="color-picker-input">
+                <span id="txt-page-bg" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-page-bg">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Body Text Color</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-text-color" class="color-picker-input">
+                <span id="txt-text-color" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-text-color">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Headings Color</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-heading-color" class="color-picker-input">
+                <span id="txt-heading-color" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-heading-color">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Accent / Highlight</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-accent-color" class="color-picker-input">
+                <span id="txt-accent-color" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-accent-color">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Link Color</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-link-color" class="color-picker-input">
+                <span id="txt-link-color" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-link-color">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Border & Lines</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-border-color" class="color-picker-input">
+                <span id="txt-border-color" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-border-color">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Code Block Background</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-code-bg" class="color-picker-input">
+                <span id="txt-code-bg" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-code-bg">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Table Header Background</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-table-th-bg" class="color-picker-input">
+                <span id="txt-table-th-bg" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-table-th-bg">&times;</button>
+              </div>
+            </div>
+
+            <div class="color-item">
+              <label>Table Zebra Row Background</label>
+              <div class="color-input-wrap">
+                <input type="color" id="col-table-zebra-bg" class="color-picker-input">
+                <span id="txt-table-zebra-bg" class="color-hex-text">Auto</span>
+                <button class="btn-clear-color" data-target="col-table-zebra-bg">&times;</button>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-reset-all-colors" class="btn btn-secondary full-width mt-12">Reset Custom Colors</button>
+        </div>
+
+        <!-- Tab 3: Layout & Spacing -->
+        <div id="tab-layout" class="tab-pane">
+          <div class="setting-item">
+            <div class="slider-header">
+              <label class="setting-label">Document Width</label>
+              <span id="val-width" class="slider-val">850px</span>
+            </div>
+            <input type="range" id="cust-width" min="550" max="1400" value="850" step="25" class="app-slider">
+          </div>
+
+          <div class="setting-item">
+            <div class="slider-header">
+              <label class="setting-label">Padding</label>
+              <span id="val-padding" class="slider-val">40px</span>
+            </div>
+            <input type="range" id="cust-padding" min="16" max="80" value="40" step="4" class="app-slider">
+          </div>
+
+          <div class="setting-item">
+            <div class="slider-header">
+              <label class="setting-label">Border Radius</label>
+              <span id="val-border-radius" class="slider-val">8px</span>
+            </div>
+            <input type="range" id="cust-border-radius" min="0" max="20" value="8" step="1" class="app-slider">
+          </div>
+
+          <div class="setting-item">
+            <label class="setting-label">Metadata Banners</label>
+            <div class="checkbox-stack">
+              <label class="checkbox-label">
+                <input type="checkbox" id="toggle-header"> Show Document Header
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="toggle-footer"> Show Footer & Timestamp
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="toggle-linenums"> Show Code Line Numbers
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-item" id="header-text-group" style="display: none;">
+            <label class="setting-label">Custom Header Title</label>
+            <input type="text" id="cust-header-title" class="app-text-input" placeholder="Title for top banner">
+          </div>
+
+          <div class="setting-item" id="footer-text-group" style="display: none;">
+            <label class="setting-label">Custom Footer Note</label>
+            <input type="text" id="cust-footer-text" class="app-text-input" placeholder="e.g. Confidential • Internal Notes">
+          </div>
+        </div>
+
+        <!-- Tab 4: Custom CSS -->
+        <div id="tab-css" class="tab-pane">
+          <p class="section-note">Add your own CSS overrides for complete styling freedom:</p>
+          <textarea id="cust-custom-css" class="custom-css-area" placeholder="/* Custom CSS */&#10;h1 { color: #e11d48; }&#10;table { border-width: 2px; }"></textarea>
+        </div>
+      </div>
+
+      <div class="customizer-footer">
+        <button id="btn-reset-customizer" class="btn btn-secondary">Reset All</button>
+        <button id="btn-apply-customizer" class="btn btn-primary">Done</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Batch Export Modal -->
+  <div id="batch-modal" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Batch Markdown to Continuous PDF</h3>
+        <button id="btn-close-batch" class="btn-icon">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Select multiple markdown files to convert all of them into seamless continuous single-page PDFs packaged in a ZIP file.</p>
+        
+        <div class="batch-dropzone" id="batch-dropzone">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+          <p>Drag and drop multiple .md files here, or <label for="batch-file-input" class="browse-link">browse files</label></p>
+          <input type="file" id="batch-file-input" multiple accept=".md,.markdown,.txt" style="display: none;">
+        </div>
+
+        <div id="batch-file-list" class="batch-file-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-batch" class="btn btn-secondary">Cancel</button>
+        <button id="btn-run-batch" class="btn btn-primary" disabled>Convert All to Continuous PDFs</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay for Export -->
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="loading-card">
+      <div class="loading-spinner"></div>
+      <h4 id="loading-status-title">Generating Continuous PDF...</h4>
+      <p id="loading-status-desc">Measuring exact dynamic content height with Chrome CDP...</p>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
