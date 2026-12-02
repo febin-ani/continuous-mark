@@ -21,14 +21,18 @@ import websockets
 
 from markdown_engine import MarkdownEngine
 
-# List of typical Chrome/Edge browser locations on Windows
+# List of typical Chrome/Edge/Brave browser locations on Windows
 COMMON_BROWSER_PATHS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+    r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
     os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
     os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe"),
+    os.path.expandvars(r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+    os.path.expandvars(r"%LOCALAPPDATA%\Chromium\Application\chrome.exe"),
 ]
 
 THEME_STYLES = {
@@ -308,11 +312,6 @@ MERMAID_THEME_MAP = {
 class ContinuousPDFConverter:
     def __init__(self, browser_path: Optional[str] = None):
         self.browser_path = browser_path or self._find_browser()
-        if not self.browser_path or not os.path.exists(self.browser_path):
-            raise RuntimeError(
-                f"No compatible browser (Google Chrome or Microsoft Edge) found on system. "
-                f"Searched standard paths: {COMMON_BROWSER_PATHS}"
-            )
         self.markdown_engine = MarkdownEngine()
 
         # Load HTML template (supports both source runs and PyInstaller bundles)
@@ -322,16 +321,41 @@ class ContinuousPDFConverter:
             self.template_content = f.read()
 
     def _find_browser(self) -> Optional[str]:
-        """Locate Chrome or Edge executable on the machine."""
+        """Locate Chrome, Edge, or Brave executable on the machine."""
         for path in COMMON_BROWSER_PATHS:
-            if os.path.exists(path):
+            if path and os.path.exists(path):
                 return path
+        # Check Windows App Paths registry
+        if sys.platform == "win32":
+            try:
+                import winreg
+                for exe_name in ("chrome.exe", "msedge.exe", "brave.exe"):
+                    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+                        try:
+                            with winreg.OpenKey(hive, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}") as key:
+                                reg_path, _ = winreg.QueryValueEx(key, "")
+                                if reg_path and os.path.exists(reg_path):
+                                    return reg_path
+                        except OSError:
+                            continue
+            except Exception:
+                pass
         # Check in PATH
-        for name in ['chrome', 'google-chrome', 'msedge']:
+        for name in ('chrome', 'google-chrome', 'msedge', 'brave'):
             found = shutil.which(name)
             if found:
                 return found
         return None
+
+    def _require_browser(self) -> str:
+        """Return a valid browser path, re-scanning if needed."""
+        if not self.browser_path or not os.path.exists(self.browser_path):
+            self.browser_path = self._find_browser()
+        if not self.browser_path or not os.path.exists(self.browser_path):
+            raise RuntimeError(
+                "No compatible Chromium browser (Google Chrome, Microsoft Edge, or Brave) was found on this system."
+            )
+        return self.browser_path
 
     def render_html_document(
         self,
@@ -426,6 +450,8 @@ class ContinuousPDFConverter:
         and generates a single continuous page PDF without page breaks.
         Returns: (pdf_bytes, measured_height_px)
         """
+        browser_exe = self._require_browser()
+
         # Launch Chrome with an isolated temp profile and dynamic remote debugging port
         user_data_dir = tempfile.mkdtemp(prefix="continuousmark_chrome_")
         popen_kwargs = dict(
@@ -437,7 +463,7 @@ class ContinuousPDFConverter:
             popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
 
         proc = subprocess.Popen([
-            self.browser_path,
+            browser_exe,
             '--headless=new',
             '--remote-debugging-port=0',
             f'--user-data-dir={user_data_dir}',

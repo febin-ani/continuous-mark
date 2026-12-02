@@ -52,6 +52,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installing Microsoft Edge WebView2 Runtime..."; Check: NeedsWebView2Install; Flags: waituntilterminated
+Filename: "winget.exe"; Parameters: "install --id Microsoft.Edge --exact --silent --accept-package-agreements --accept-source-agreements"; StatusMsg: "Installing Microsoft Edge PDF runtime..."; Check: NeedsBrowserInstall; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
@@ -65,9 +66,34 @@ var
   Ver: String;
 begin
   Result :=
-    RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> '') or
-    RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> '') or
-    RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> '');
+    (RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> '')) or
+    (RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> '')) or
+    (RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> ''));
+end;
+
+function HasAppPath(const ExeName: String): Boolean;
+var
+  RegPath: String;
+begin
+  Result :=
+    (RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\' + ExeName, '', RegPath) and FileExists(RegPath)) or
+    (RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\' + ExeName, '', RegPath) and FileExists(RegPath));
+end;
+
+function IsCompatibleBrowserInstalled: Boolean;
+begin
+  Result :=
+    FileExists(ExpandConstant('{pf64}\Google\Chrome\Application\chrome.exe')) or
+    FileExists(ExpandConstant('{pf32}\Google\Chrome\Application\chrome.exe')) or
+    FileExists(ExpandConstant('{localappdata}\Google\Chrome\Application\chrome.exe')) or
+    FileExists(ExpandConstant('{pf64}\Microsoft\Edge\Application\msedge.exe')) or
+    FileExists(ExpandConstant('{pf32}\Microsoft\Edge\Application\msedge.exe')) or
+    FileExists(ExpandConstant('{localappdata}\Microsoft\Edge\Application\msedge.exe')) or
+    FileExists(ExpandConstant('{pf64}\BraveSoftware\Brave-Browser\Application\brave.exe')) or
+    FileExists(ExpandConstant('{pf32}\BraveSoftware\Brave-Browser\Application\brave.exe')) or
+    HasAppPath('chrome.exe') or
+    HasAppPath('msedge.exe') or
+    HasAppPath('brave.exe');
 end;
 
 function NeedsWebView2Install: Boolean;
@@ -78,6 +104,11 @@ begin
     WebView2Checked := True;
   end;
   Result := WebView2Missing and FileExists(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'));
+end;
+
+function NeedsBrowserInstall: Boolean;
+begin
+  Result := (not IsCompatibleBrowserInstalled) and FileExists(ExpandConstant('{localappdata}\Microsoft\WindowsApps\winget.exe'));
 end;
 
 procedure InitializeWizard;
