@@ -24,7 +24,7 @@ release/
 *.snk
 *.pdf
 *.zip
-!continuous-mark-vscode-1.0.0.vsix
+*.vsix
 
 # Generated packaging metadata
 packaging/version_info*.txt

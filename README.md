@@ -1,136 +1,129 @@
-# ContinuousMark — Zero-Break Continuous PDF Studio & VS Code Extension
+# ContinuousMark Studio — Zero-Break Continuous PDF Software
 
-> Convert Markdown notes and files into **single continuous PDFs with zero page breaks**, regardless of document length. Complete with an **advanced Desktop GUI Studio**, **Customization Engine**, and a dedicated **VS Code Extension**.
+> Convert Markdown notes and technical documents into **single continuous vector PDFs with zero page breaks**, regardless of document length.
 
----
-
-## 🚀 Three Ways to Use ContinuousMark
-
-### 1. In VS Code (Extension Installed)
-ContinuousMark is now installed in your VS Code (`continuousmark.continuous-mark-vscode`):
-- **1-Click Export**: Open any Markdown (`.md`) file, then click the **PDF icon** `$(file-pdf)` at the top right of the editor title bar.
-- **Context Menu**: Right-click any file in VS Code's Explorer or right-click inside the editor -> select **"Export to Continuous PDF (Zero Breaks)"**.
-- **Quick Theme / Width Picker**: Open Command Palette (`Ctrl+Shift+P`) -> run `ContinuousMark: Export with Custom Theme & Width...` to choose from 9 themes on the fly.
-- **Live Studio in VS Code**: Run `ContinuousMark: Open Live Studio & Customizer` to open the full interactive studio in a side tab next to your code!
+**[Download Latest Windows `.exe` Release →](https://github.com/febin-ani/continuous-mark/releases/latest)**
 
 ---
 
-### 2. Standalone Desktop GUI Application
-Double-click **`ContinuousMark-Desktop.bat`** or run:
+## Download & Install (Windows)
+
+Go to the **[Releases](https://github.com/febin-ani/continuous-mark/releases)** tab and choose one of the signed `.exe` builds:
+
+| File | Description |
+| :--- | :--- |
+| **`ContinuousMark-Setup-1.0.0.exe`** | **Windows Installer** — Installs ContinuousMark Studio (`ContinuousMark.exe`) and the CLI (`continuousmark-cli.exe`), creates Start Menu & optional Desktop shortcuts, optionally adds `continuousmark-cli` to `PATH`, and includes a standard Windows Uninstaller. |
+| **`ContinuousMark-Portable-1.0.0.exe`** | **Portable Standalone `.exe`** — Single executable with no installation required. Double-click to launch ContinuousMark Studio directly. |
+
+### System Requirements
+- **Windows 10 / 11 (x64)** with Microsoft Edge WebView2 Runtime (pre-installed on Windows 11 and modern Windows 10)
+- **Google Chrome** or **Microsoft Edge** installed (used headlessly via Chrome DevTools Protocol to measure exact continuous height and render vector PDFs)
+
+---
+
+## Key Features
+
+- **Zero Page-Break Continuous PDF**: Dynamically measures the rendered document height (`1 Continuous Page`) and prints exact-fit vector PDFs with no awkward page splits across code blocks, tables, math, or diagrams.
+- **Live Split-Pane Desktop Studio**: Edit Markdown on the left and view a pixel-accurate continuous preview on the right (`Ctrl+S` to export).
+- **Rich Markdown Support**: GitHub-Flavored Markdown tables, syntax-highlighted code blocks (with optional line numbers), GitHub callouts (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), task lists, **KaTeX** LaTeX math, and **Mermaid** diagrams.
+- **9 Curated Themes**: GitHub Light, GitHub Dark, Notion Warm, Academic Paper, Dracula, Nord Frost, Obsidian Slate, Tokyo Night, and Sunset Warm.
+- **Deep Design Customizer**:
+  - **Typography**: Font family, base font size (`12px`–`22px`), heading scale (`0.8x`–`1.5x`), line height (`1.3`–`2.2`), and code font size.
+  - **Colors**: Override paper background, outer canvas, body text, headings, accent, links, borders, code blocks, and table headers/striping.
+  - **Layout & Custom CSS**: Canvas width (`550px`–`1400px`), padding, border radius, optional document header/footer banners, and custom CSS injection.
+- **Drag-and-Drop & Batch Export**: Drop `.md` files straight into the editor, or batch-convert multiple Markdown notes into continuous PDFs packaged as a `.zip`.
+
+---
+
+## Command-Line Interface (`continuousmark-cli.exe`)
+
+When installed via `ContinuousMark-Setup-1.0.0.exe` (with the *"Add continuousmark-cli to user PATH"* option checked), you can also automate exports from any terminal:
+
 ```bash
+# Convert a single note (outputs my_note_continuous.pdf)
+continuousmark-cli my_note.md
+
+# Custom theme, width, and output path
+continuousmark-cli my_note.md -o output.pdf --theme tokyo-night --width 900
+
+# Batch convert a folder of Markdown files
+continuousmark-cli ./notes/ -o ./pdfs/ --theme notion
+
+# Watch mode: auto-rebuild PDF on every save
+continuousmark-cli my_note.md --watch
+```
+
+---
+
+## Code Signing & Verification
+
+All `.exe` releases are signed with an Authenticode **SHA-256** code-signing signature (`CN=Febin Ani`) and timestamped via DigiCert (`http://timestamp.digicert.com`).
+
+Verify any downloaded `.exe` in PowerShell:
+```powershell
+Get-AuthenticodeSignature .\ContinuousMark-Setup-1.0.0.exe
+```
+
+> **Note on Self-Signed Certificates & Windows SmartScreen:**  
+> Current releases are signed with a self-signed publisher certificate (`CN=Febin Ani`). The file carries a valid SHA-256 Authenticode signature and timestamp, but Windows SmartScreen may display an *"Unknown publisher"* warning until a publicly trusted CA / Azure Trusted Signing certificate is configured in GitHub Actions Secrets (`WINDOWS_SIGNING_CERT_PFX` and `WINDOWS_SIGNING_CERT_PASSWORD`).
+
+---
+
+## Running from Source & Building `.exe` Releases
+
+### Run from Source
+```bash
+pip install -r requirements.txt
+
+# Launch Desktop Studio
 python gui.py
-```
-This opens a native Windows desktop application window (powered by Edge WebView2, zero browser tabs required) with:
-- **Live Split-Pane**: Edit on the left, instant continuous preview on the right.
-- **Deep Design Customizer**: Slide out the customizer drawer to fine-tune colors, fonts, margins, and custom CSS.
-- **Dynamic Height Badge**: Shows live pixel height (e.g. `Height: 3,878 px • 1 Continuous Page`).
-- **Drag-and-Drop**: Drag any `.md` file directly into the window.
-- **Batch Export**: Convert dozens of markdown files at once into a `.zip` package.
 
----
+# Or launch Web Studio at http://127.0.0.1:8000
+python app.py
 
-### 3. Command Line (CLI) & Automation
-```bash
-# Basic conversion (auto-saves to my_note_continuous.pdf)
-python cli.py my_note.md
-
-# Custom theme, width, and destination
-python cli.py my_note.md -o output.pdf --theme tokyo-night --width 900
-
-# Batch convert a whole folder of notes
-python cli.py ./my_notes_folder/ -o ./pdf_output/ --theme notion
-
-# Watch mode: auto-rebuilds PDF every time you save in your editor
-python cli.py my_note.md --watch
+# Or run CLI
+python cli.py static/samples/cheatsheet.md
 ```
 
----
-
-## 🎨 Advanced Customization Studio
-
-Click the **"Customizer"** button in the Desktop or Web GUI to customize:
-
-### 1. Typography & Text Sizes
-- **Base Font Size**: Slider from `12px` to `22px`.
-- **Heading Scale**: Slider from `0.8x` to `1.5x` to control H1–H6 proportions.
-- **Line Height**: Slider from `1.3` to `2.2` for compact or airy reading.
-- **Code Font Size**: Slider from `0.75em` to `1.15em`.
-- **Font Families**: Inter, Plus Jakarta Sans, Outfit, Merriweather Serif, JetBrains Mono, or Native System.
-
-### 2. Full Color Palette Control
-- Paper Background & Outer Canvas Background
-- Body Text & Heading Colors
-- Accent / Highlight & Link Colors
-- Border & Separator Line Colors
-- Code Block & Inline Code Pill Backgrounds
-- Table Header & Zebra Striping Colors
-- *Or choose from 9 curated presets*: GitHub Light, GitHub Dark, Notion Warm, Academic Paper, Dracula, Nord Frost, Obsidian Slate, Tokyo Night, Sunset Warm.
-
-### 3. Layout & Geometry
-- **Canvas Width**: `550px` to `1400px` (or quick presets: 720px, 850px, 1000px, 1200px).
-- **Document Padding**: `16px` to `80px`.
-- **Border Radius**: `0px` to `20px` for tables, callouts, and code blocks.
-- **Metadata Banners**: Toggle custom header title and footer timestamps.
-
-### 4. Custom CSS Drawer
-Inject any custom CSS rules directly into the continuous renderer for unlimited styling control.
-
----
-
-## 📦 Packaging, Code Signing & Releases
-
-### Windows Installer & Portable Builds
-Pre-built Windows releases on the **Releases** tab ship as signed `.exe` files:
-- `ContinuousMark-Setup-<version>.exe` — Windows installer (Start Menu shortcut, optional Desktop shortcut, optional `continuousmark-cli` in `PATH`, and Uninstaller)
-- `ContinuousMark-Portable-<version>.exe` — Single-file portable Desktop Studio
-
-### Build & Sign Locally
-1. Install runtime + build dependencies:
+### Build & Sign `.exe` Artifacts Locally
+1. Install runtime and build dependencies:
    ```bash
    pip install -r requirements-build.txt
    ```
 2. Install [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`ISCC.exe`).
-3. Run the build & Authenticode signing script:
+3. Run the release script (outputs signed `.exe` files into `release/`):
    ```powershell
    powershell -ExecutionPolicy Bypass -File packaging\build_release.ps1 -Version "1.0.0"
    ```
-   The signed `.exe` outputs are placed in `release/`. Verify signatures with:
-   ```powershell
-   Get-AuthenticodeSignature release\*.exe
-   ```
-
-> **Note on Self-Signed Certificates & SmartScreen:**  
-> Releases signed with a self-signed certificate (`CN=Febin Ani`) embed a valid Authenticode SHA-256 signature and DigiCert timestamp. Because a self-signed certificate is not issued by a public Certificate Authority, Windows SmartScreen or other PCs may show an untrusted-publisher prompt unless a CA-issued / Azure Trusted Signing certificate is configured via `WINDOWS_SIGNING_CERT_PFX` and `WINDOWS_SIGNING_CERT_PASSWORD` in GitHub Actions Secrets.
 
 ### Automated GitHub Releases
-Tagging a commit (`v*`) triggers `.github/workflows/release.yml` on `windows-latest` to build the EXEs, installer, checksums, and publish a GitHub Release.
+Pushing a version tag (`v*`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) on `windows-latest` to build and publish `ContinuousMark-Setup-<version>.exe` and `ContinuousMark-Portable-<version>.exe` to the **Releases** tab.
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 continuous-mark/
-├── .github/workflows/          # CI tests & automated Windows release pipeline
-├── assets/                     # App icon (.ico)
+├── .github/workflows/          # CI tests & automated Windows .exe release pipeline
+├── assets/                     # Application icon (icon.ico)
 ├── packaging/                  # PyInstaller specs, Inno Setup script, build_release.ps1
+├── static/                     # Desktop/Web Studio UI & sample Markdown notes
+├── templates/                  # Continuous HTML/CSS PDF template
 ├── tests/                      # Smoke & integration tests
-├── ContinuousMark-Desktop.bat  # 1-Click Desktop GUI Launcher (from source)
-├── run.bat                     # 1-Click Local Web Studio Launcher (from source)
-├── gui.py                      # Desktop GUI window runner (Edge WebView2)
 ├── app.py                      # FastAPI server & REST API
-├── cli.py                      # CLI tool with watch and batch modes
-├── converter.py                # CDP continuous single-page engine
-├── markdown_engine.py          # Markdown + Pygments + KaTeX + Callouts + Tables
-├── version.py                  # App version & metadata
+├── cli.py                      # Command-line converter (single, batch, watch)
+├── converter.py                # Headless Chrome CDP continuous PDF engine
+├── gui.py                      # Native Windows Desktop GUI (Edge WebView2)
+├── markdown_engine.py          # Markdown + Pygments + KaTeX + Callouts + Mermaid
+├── version.py                  # App version & release metadata
 ├── requirements.txt            # Runtime dependencies
-├── requirements-build.txt      # Packaging dependencies
-├── LICENSE                     # MIT License
-├── templates/
-│   └── pdf_template.html       # Continuous HTML/CSS template
-└── static/
-    ├── index.html              # Studio web UI
-    ├── style.css               # Studio stylesheet & customizer drawer
-    ├── app.js                  # Frontend controller & live preview sync
-    └── samples/                # Rich markdown showcase notes
+├── requirements-build.txt      # Build & packaging dependencies
+└── LICENSE                     # MIT License
 ```
+
+---
+
+## License
+
+[MIT License](LICENSE) © 2026 Febin Ani
