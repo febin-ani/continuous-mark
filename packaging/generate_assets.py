@@ -108,9 +108,4 @@ if __name__ == "__main__":
         f"{APP_NAME}.exe",
         APP_NAME,
     )
-    write_version_info(
-        os.path.join(ROOT_DIR, "packaging", "version_info_cli.txt"),
-        "continuousmark-cli.exe",
-        "continuousmark-cli",
-    )
-    print("Generated assets/icon.ico and packaging/version_info_*.txt")
+    print("Generated assets/icon.ico and packaging/version_info_gui.txt")

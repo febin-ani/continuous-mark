@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build, package, code-sign, and checksum ContinuousMark Windows release artifacts.
+    Build, package, and code-sign the standalone ContinuousMark Windows installer (.exe).
 #>
 param(
     [string]$Version = "1.0.0",
@@ -19,27 +19,23 @@ $ReleaseDir = Join-Path $RootDir "release"
 
 Set-Location $RootDir
 
-Write-Host "=== [1/6] Generating icon and Windows version metadata ===" -ForegroundColor Cyan
+Write-Host "=== [1/5] Generating icon and Windows version metadata ===" -ForegroundColor Cyan
 python packaging\generate_assets.py
 if ($LASTEXITCODE -ne 0) { throw "Asset generation failed." }
 
-Write-Host "=== [2/6] Cleaning previous build/release directories ===" -ForegroundColor Cyan
+Write-Host "=== [2/5] Cleaning previous build/release directories ===" -ForegroundColor Cyan
 if (Test-Path $DistDir) { Remove-Item -Recurse -Force $DistDir }
 if (Test-Path $BuildDir) { Remove-Item -Recurse -Force $BuildDir }
 if (Test-Path $ReleaseDir) { Remove-Item -Recurse -Force $ReleaseDir }
 New-Item -ItemType Directory -Path $ReleaseDir | Out-Null
 
-Write-Host "=== [3/6] Building ContinuousMark.exe and continuousmark-cli.exe ===" -ForegroundColor Cyan
+Write-Host "=== [3/5] Building standalone ContinuousMark.exe ===" -ForegroundColor Cyan
 python -m PyInstaller --noconfirm --clean packaging\ContinuousMark.spec
-if ($LASTEXITCODE -ne 0) { throw "PyInstaller GUI build failed." }
-
-python -m PyInstaller --noconfirm --clean packaging\ContinuousMarkCLI.spec
-if ($LASTEXITCODE -ne 0) { throw "PyInstaller CLI build failed." }
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
 
 $GuiExe = Join-Path $DistDir "ContinuousMark.exe"
-$CliExe = Join-Path $DistDir "continuousmark-cli.exe"
-if (-not (Test-Path $GuiExe) -or -not (Test-Path $CliExe)) {
-    throw "Expected PyInstaller outputs were not produced."
+if (-not (Test-Path $GuiExe)) {
+    throw "Expected PyInstaller output ContinuousMark.exe was not produced."
 }
 
 # Resolve signing certificate
@@ -95,11 +91,10 @@ function Invoke-CodeSign {
     }
 }
 
-Write-Host "=== [4/6] Signing executables ===" -ForegroundColor Cyan
+Write-Host "=== [4/5] Signing ContinuousMark.exe ===" -ForegroundColor Cyan
 Invoke-CodeSign -FilePath $GuiExe
-Invoke-CodeSign -FilePath $CliExe
 
-Write-Host "=== [5/6] Building and signing Windows Installer ===" -ForegroundColor Cyan
+Write-Host "=== [5/5] Building and signing Windows Installer ===" -ForegroundColor Cyan
 $IsccCandidates = @(
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
     "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
@@ -120,10 +115,6 @@ if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 $SetupExe = Join-Path $ReleaseDir "ContinuousMark-Setup-$Version.exe"
 Invoke-CodeSign -FilePath $SetupExe
 
-Write-Host "=== [6/6] Finalizing signed release executables ===" -ForegroundColor Cyan
-$PortableExe = Join-Path $ReleaseDir "ContinuousMark-Portable-$Version.exe"
-Copy-Item $GuiExe $PortableExe -Force
-
 Write-Host ""
-Write-Host "Release build complete! Artifacts in $ReleaseDir :" -ForegroundColor Green
+Write-Host "Release build complete! Output in $ReleaseDir :" -ForegroundColor Green
 Get-ChildItem -Path $ReleaseDir | Format-Table Name, Length
