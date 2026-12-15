@@ -101,15 +101,19 @@ document.addEventListener("DOMContentLoaded", () => {
   // --- 1. Customizer Drawer Tabs & Open/Close ---
 
   btnToggleCustomizer.addEventListener("click", () => {
-    customizerDrawer.classList.toggle("active");
+    const open = customizerDrawer.classList.toggle("active");
+    btnToggleCustomizer.setAttribute("aria-expanded", String(open));
+    if (open) setTimeout(() => btnCloseCustomizer.focus(), 50);
   });
 
   btnCloseCustomizer.addEventListener("click", () => {
     customizerDrawer.classList.remove("active");
+    btnToggleCustomizer.setAttribute("aria-expanded", "false");
   });
 
   btnApplyCustomizer.addEventListener("click", () => {
     customizerDrawer.classList.remove("active");
+    btnToggleCustomizer.setAttribute("aria-expanded", "false");
   });
 
   document.querySelectorAll(".custom-tab-btn").forEach(btn => {
@@ -294,9 +298,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const words = markdown.trim().length > 0 ? markdown.trim().split(/\s+/).length : 0;
     metricWords.textContent = `${words.toLocaleString()} words`;
 
-    // Update width preview badge
-    previewWidthLabel.textContent = `${width_px}px Canvas`;
+    // Update width preview badge and scale the canvas to fit the pane
     previewStage.style.width = `${width_px}px`;
+    fitPreviewToPane();
 
     try {
       const payload = {
@@ -422,6 +426,7 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     dragCounter = 0;
     dropOverlay.classList.remove("active");
+    if (batchModal.classList.contains("active")) return;
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       loadLocalFile(e.dataTransfer.files[0]);
     }
@@ -619,15 +624,30 @@ document.addEventListener("DOMContentLoaded", () => {
 
   btnBatchModal.addEventListener("click", () => {
     batchModal.classList.add("active");
+    setTimeout(() => btnCloseBatch.focus(), 50);
   });
 
   const closeBatchModal = () => {
     batchModal.classList.remove("active");
+    btnBatchModal.focus();
     batchFiles = [];
     renderBatchFileList();
   };
 
   btnCloseBatch.addEventListener("click", closeBatchModal);
+  batchModal.addEventListener("click", (e) => { if (e.target === batchModal) closeBatchModal(); });
+
+  // Escape closes the topmost panel
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (batchModal.classList.contains("active")) {
+      closeBatchModal();
+    } else if (customizerDrawer.classList.contains("active")) {
+      customizerDrawer.classList.remove("active");
+      btnToggleCustomizer.setAttribute("aria-expanded", "false");
+      btnToggleCustomizer.focus();
+    }
+  });
   btnCancelBatch.addEventListener("click", closeBatchModal);
 
   batchDropzone.addEventListener("click", () => batchFileInput.click());
@@ -647,6 +667,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   batchDropzone.addEventListener("drop", (e) => {
     e.preventDefault();
+    e.stopPropagation(); // don't let the editor's window-level drop handler load the file too
     batchDropzone.classList.remove("dragover");
     if (e.dataTransfer.files) {
       addBatchFiles(e.dataTransfer.files);
@@ -749,6 +770,25 @@ document.addEventListener("DOMContentLoaded", () => {
       document.body.style.cursor = "";
     }
   });
+
+  // --- Preview fit-to-pane (scale down only, never up) ---
+  const previewViewport = document.getElementById("preview-viewport");
+  function fitPreviewToPane() {
+    const canvasWidth = parseInt(previewStage.style.width, 10) || 850;
+    const styles = getComputedStyle(previewViewport);
+    const available = previewViewport.clientWidth
+      - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+    const scale = Math.max(0.3, Math.min(1, available / canvasWidth));
+    previewStage.style.zoom = scale < 0.999 ? String(scale) : "";
+    previewWidthLabel.textContent = scale < 0.999
+      ? `${canvasWidth}px Canvas · ${Math.round(scale * 100)}%`
+      : `${canvasWidth}px Canvas`;
+  }
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => fitPreviewToPane()).observe(previewViewport);
+  } else {
+    window.addEventListener("resize", fitPreviewToPane);
+  }
 
   // --- Document Autosave (.md) ---
   // Desktop app: every edit is written to a real .md file (the file you opened, or a new

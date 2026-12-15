@@ -1,4 +1,6 @@
-# ContinuousMark Studio
+<p align="center"><img src="assets/logo.png" width="128" alt="ContinuousMark logo"></p>
+
+<h1 align="center">ContinuousMark Studio</h1>
 
 > Convert Markdown notes and technical documents into **single continuous vector PDFs with zero page breaks**, regardless of document length.
 

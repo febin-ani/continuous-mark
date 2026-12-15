@@ -27,6 +27,7 @@ LicenseFile=..\LICENSE
 OutputDir=..\release
 OutputBaseFilename=ContinuousMark-Setup-{#MyAppVersion}
 SetupIconFile=..\assets\icon.ico
+WizardSmallImageFile=..\assets\installer-small.bmp
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64
 SolidCompression=yes

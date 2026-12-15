@@ -1,8 +1,14 @@
-"""Generate ContinuousMark application icon (.ico) and PyInstaller Windows version info."""
+"""Generate ContinuousMark icons (.ico, favicon, web logo, installer image) from the
+brand artwork in assets/ and the PyInstaller Windows version info.
+
+Brand sources (created in Canva):
+  assets/logo.png        1024x1024 master logo (transparent background)
+  assets/logo-small.png  simplified variant (no "M" mark) used for 16/24 px icons
+"""
 
 import os
 import sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageFilter
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
@@ -17,48 +23,51 @@ from version import (  # noqa: E402
 )
 
 
+LOGO_PATH = os.path.join(ROOT_DIR, "assets", "logo.png")
+LOGO_SMALL_PATH = os.path.join(ROOT_DIR, "assets", "logo-small.png")
+ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+
+
+def _render(size: int, small_variant: bool = False) -> Image.Image:
+    """Downscale the master logo in two steps and lightly sharpen small sizes."""
+    src = Image.open(LOGO_SMALL_PATH if small_variant else LOGO_PATH).convert("RGBA")
+    if size <= 64:
+        img = src.resize((size * 4, size * 4), Image.LANCZOS).resize((size, size), Image.LANCZOS)
+        return img.filter(ImageFilter.UnsharpMask(radius=0.6, percent=80, threshold=0))
+    return src.resize((size, size), Image.LANCZOS)
+
+
 def build_icon(output_ico: str) -> None:
-    """Render a crisp 256x256 icon and save multi-resolution ICO."""
-    size = 512
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-
-    # Rounded dark slate background
-    pad = 24
-    draw.rounded_rectangle(
-        [pad, pad, size - pad, size - pad],
-        radius=96,
-        fill=(13, 17, 23, 255),
-        outline=(48, 54, 61, 255),
-        width=8,
-    )
-
-    # Accent top-right glow bar / header accent
-    draw.rounded_rectangle(
-        [96, 86, 416, 426],
-        radius=36,
-        fill=(22, 27, 34, 255),
-        outline=(56, 139, 253, 255),
-        width=14,
-    )
-
-    # Folded corner accent
-    draw.polygon([(332, 86), (416, 170), (332, 170)], fill=(56, 139, 253, 255))
-
-    # Continuous lines representing zero-break document
-    line_specs = [
-        (144, 152, 296, 174, (88, 166, 255, 255)),
-        (144, 212, 368, 232, (230, 237, 243, 255)),
-        (144, 266, 368, 286, (230, 237, 243, 255)),
-        (144, 320, 320, 340, (139, 148, 158, 255)),
-        (144, 366, 280, 384, (63, 185, 80, 255)),
-    ]
-    for x1, y1, x2, y2, color in line_specs:
-        draw.rounded_rectangle([x1, y1, x2, y2], radius=8, fill=color)
-
+    """Save a multi-resolution Windows ICO (simplified artwork at 16-24 px)."""
+    frames = [_render(s, small_variant=s <= 24) for s in ICO_SIZES]
     os.makedirs(os.path.dirname(output_ico), exist_ok=True)
-    sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-    img.save(output_ico, format="ICO", sizes=sizes)
+    largest = frames[-1]
+    largest.save(
+        output_ico,
+        format="ICO",
+        sizes=[(s, s) for s in ICO_SIZES],
+        append_images=frames[:-1],
+    )
+
+
+def build_web_assets(static_dir: str) -> None:
+    """Favicon + header logo for the web UI."""
+    os.makedirs(static_dir, exist_ok=True)
+    build_icon_subset(os.path.join(static_dir, "favicon.ico"), (16, 24, 32, 48))
+    _render(256).save(os.path.join(static_dir, "logo.png"), optimize=True)
+
+
+def build_icon_subset(output_ico: str, sizes) -> None:
+    frames = [_render(s, small_variant=s <= 24) for s in sizes]
+    frames[-1].save(output_ico, format="ICO", sizes=[(s, s) for s in sizes], append_images=frames[:-1])
+
+
+def build_installer_image(output_bmp: str) -> None:
+    """Inno Setup WizardSmallImageFile (138x140 covers 100%-250% DPI scaling)."""
+    canvas = Image.new("RGB", (138, 140), (255, 255, 255))
+    logo = _render(120)
+    canvas.paste(logo, (9, 10), logo)
+    canvas.save(output_bmp, format="BMP")
 
 
 def write_version_info(output_path: str, original_filename: str, internal_name: str) -> None:
@@ -103,9 +112,11 @@ VSVersionInfo(
 
 if __name__ == "__main__":
     build_icon(os.path.join(ROOT_DIR, "assets", "icon.ico"))
+    build_web_assets(os.path.join(ROOT_DIR, "static"))
+    build_installer_image(os.path.join(ROOT_DIR, "assets", "installer-small.bmp"))
     write_version_info(
         os.path.join(ROOT_DIR, "packaging", "version_info_gui.txt"),
         f"{APP_NAME}.exe",
         APP_NAME,
     )
-    print("Generated assets/icon.ico and packaging/version_info_gui.txt")
+    print("Generated assets/icon.ico, static/favicon.ico, static/logo.png, assets/installer-small.bmp and packaging/version_info_gui.txt")
