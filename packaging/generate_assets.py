@@ -19,8 +19,7 @@ from version import (  # noqa: E402
     APP_DISPLAY_NAME,
     APP_NAME,
     APP_VERSION,
-    APP_VERSION_TUPLE,
-)
+    )
 
 
 LOGO_PATH = os.path.join(ROOT_DIR, "assets", "logo.png")
@@ -70,9 +69,18 @@ def build_installer_image(output_bmp: str) -> None:
     canvas.save(output_bmp, format="BMP")
 
 
-def write_version_info(output_path: str, original_filename: str, internal_name: str) -> None:
+def version_tuple(version: str):
+    parts = [int(p) for p in version.split(".")]
+    if not 1 <= len(parts) <= 4:
+        raise ValueError(f"Invalid version: {version}")
+    return tuple(parts + [0] * (4 - len(parts)))
+
+
+def write_version_info(output_path: str, original_filename: str, internal_name: str,
+                       version: str = APP_VERSION) -> None:
     """Write PyInstaller VSVersionInfo file for Windows executable metadata."""
-    v = APP_VERSION_TUPLE
+    v = version_tuple(version)
+    dotted = ".".join(str(x) for x in v)
     content = f"""# UTF-8
 VSVersionInfo(
   ffi=FixedFileInfo(
@@ -92,12 +100,12 @@ VSVersionInfo(
         [
           StringStruct(u'CompanyName', u'{APP_AUTHOR}'),
           StringStruct(u'FileDescription', u'{APP_DESCRIPTION}'),
-          StringStruct(u'FileVersion', u'{APP_VERSION}.0'),
+          StringStruct(u'FileVersion', u'{dotted}'),
           StringStruct(u'InternalName', u'{internal_name}'),
           StringStruct(u'LegalCopyright', u'Copyright (c) 2026 {APP_AUTHOR}. MIT License.'),
           StringStruct(u'OriginalFilename', u'{original_filename}'),
           StringStruct(u'ProductName', u'{APP_DISPLAY_NAME}'),
-          StringStruct(u'ProductVersion', u'{APP_VERSION}.0')
+          StringStruct(u'ProductVersion', u'{dotted}')
         ]
       )
     ]),
@@ -111,6 +119,11 @@ VSVersionInfo(
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--version", default=APP_VERSION, help="Version stamped into the exe (default: version.py)")
+    args = parser.parse_args()
     build_icon(os.path.join(ROOT_DIR, "assets", "icon.ico"))
     build_web_assets(os.path.join(ROOT_DIR, "static"))
     build_installer_image(os.path.join(ROOT_DIR, "assets", "installer-small.bmp"))
@@ -118,5 +131,6 @@ if __name__ == "__main__":
         os.path.join(ROOT_DIR, "packaging", "version_info_gui.txt"),
         f"{APP_NAME}.exe",
         APP_NAME,
+        version=args.version,
     )
     print("Generated assets/icon.ico, static/favicon.ico, static/logo.png, assets/installer-small.bmp and packaging/version_info_gui.txt")

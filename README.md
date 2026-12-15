@@ -4,15 +4,16 @@
 
 > Convert Markdown notes and technical documents into **single continuous vector PDFs with zero page breaks**, regardless of document length.
 
-**[Download for Windows (`ContinuousMark-Setup-1.0.0.exe`) →](https://github.com/febin-ani/continuous-mark/releases/latest)**
+**[Download the latest Windows installer →](https://github.com/febin-ani/continuous-mark/releases/latest)** · [What's new](CHANGELOG.md)
 
 ---
 
 ## Install & Run
 
-1. Download **`ContinuousMark-Setup-1.0.0.exe`** from the **[Releases](https://github.com/febin-ani/continuous-mark/releases)** tab.
+1. Download **`ContinuousMark-Setup-<version>.exe`** from the **[latest release](https://github.com/febin-ani/continuous-mark/releases/latest)**.
 2. Run the installer — it sets up everything automatically and adds **ContinuousMark Studio** to your Start Menu (and optionally your Desktop).
 3. To open an existing note, right-click any `.md` file → **Open with** → **ContinuousMark Studio**.
+4. **Updating:** run the newer installer over the old one. It closes the running app, keeps your install folder and options, and never touches your notes.
 
 ## Your Files
 

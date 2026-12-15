@@ -29,6 +29,25 @@ OutputBaseFilename=ContinuousMark-Setup-{#MyAppVersion}
 SetupIconFile=..\assets\icon.ico
 WizardSmallImageFile=..\assets\installer-small.bmp
 UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayName={#MyAppName}
+VersionInfoVersion={#MyAppVersion}
+VersionInfoProductVersion={#MyAppVersion}
+VersionInfoProductName={#MyAppName}
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoDescription={#MyAppName} Setup
+VersionInfoCopyright=Copyright (c) 2026 {#MyAppPublisher}
+; Upgrades: close a running ContinuousMark (Windows Restart Manager) so files can be replaced
+CloseApplications=force
+CloseApplicationsFilter=*.exe
+RestartApplications=no
+; Reuse the previous install folder/Start Menu group on upgrade
+UsePreviousAppDir=yes
+UsePreviousGroup=yes
+UsePreviousTasks=yes
+DisableProgramGroupPage=auto
+DisableWelcomePage=no
+MinVersion=10.0
+SetupLogging=yes
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern

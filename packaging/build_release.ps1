@@ -3,7 +3,7 @@
     Build, package, and code-sign the standalone ContinuousMark Windows installer (.exe).
 #>
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "",
     [string]$CertThumbprint = "",
     [string]$PfxPath = "",
     [string]$PfxPassword = "",
@@ -19,8 +19,14 @@ $ReleaseDir = Join-Path $RootDir "release"
 
 Set-Location $RootDir
 
+if (-not $Version) {
+    $Version = (python -c "import version; print(version.APP_VERSION)").Trim()
+}
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$Version' must look like 1.2.3" }
+Write-Host "Building ContinuousMark $Version" -ForegroundColor Cyan
+
 Write-Host "=== [1/5] Generating icon and Windows version metadata ===" -ForegroundColor Cyan
-python packaging\generate_assets.py
+python packaging\generate_assets.py --version $Version
 if ($LASTEXITCODE -ne 0) { throw "Asset generation failed." }
 
 Write-Host "=== [2/5] Cleaning previous build/release directories ===" -ForegroundColor Cyan
