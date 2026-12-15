@@ -12,26 +12,35 @@ import threading
 import uvicorn
 import webview
 from app import app
+from documents import DocumentManager, MARKDOWN_EXTENSIONS
+
+WINDOW_TITLE = "ContinuousMark Studio"
+MARKDOWN_FILE_TYPES = (
+    "Markdown files (" + ";".join("*" + e for e in MARKDOWN_EXTENSIONS) + ")",
+    "All files (*.*)",
+)
 
 
 class DesktopApi:
     """Bridge exposed to window.pywebview.api for native file saving."""
 
-    def __init__(self):
-        # Leading underscore prevents pywebview from recursively inspecting Window/CLR objects.
+    def __init__(self, startup_path=None, documents=None):
+        # Leading underscores keep pywebview from exposing/inspecting these attributes.
         self._window = None
+        self._documents = documents or DocumentManager()
+        self._startup_path = startup_path
 
-    def _open_save_dialog(self, downloads_dir: str, default_filename: str, file_types: tuple):
-        """Open the save dialog on the WinForms UI thread when required to avoid STA deadlocks."""
+    # --- helpers -----------------------------------------------------------
+
+    def _run_dialog(self, dialog_type, directory: str, save_filename: str = "", file_types: tuple = ()):
+        """Open a native file dialog on the WinForms UI thread when required to avoid STA deadlocks."""
         result = {"selected": None}
 
         def _show():
-            result["selected"] = self._window.create_file_dialog(
-                webview.FileDialog.SAVE,
-                directory=downloads_dir,
-                save_filename=default_filename,
-                file_types=file_types,
-            )
+            kwargs = {"directory": directory, "file_types": file_types}
+            if save_filename:
+                kwargs["save_filename"] = save_filename
+            result["selected"] = self._window.create_file_dialog(dialog_type, **kwargs)
 
         native = getattr(self._window, "native", None)
         if native is not None and getattr(native, "InvokeRequired", False):
@@ -40,10 +49,99 @@ class DesktopApi:
         else:
             _show()
 
-        return result["selected"]
+        selected = result["selected"]
+        if isinstance(selected, (list, tuple)):
+            selected = selected[0] if selected else None
+        return selected or None
+
+    def _open_save_dialog(self, downloads_dir: str, default_filename: str, file_types: tuple):
+        return self._run_dialog(webview.FileDialog.SAVE, downloads_dir, default_filename, file_types)
+
+    @staticmethod
+    def _downloads_dir() -> str:
+        downloads_dir = os.path.join(os.path.expanduser("~"), "Downloads")
+        return downloads_dir if os.path.isdir(downloads_dir) else os.path.expanduser("~")
+
+    def _update_title(self):
+        if not self._window:
+            return
+        name = os.path.basename(self._documents.path) if self._documents.path else "Untitled"
+        try:
+            self._window.set_title(f"{name} — {WINDOW_TITLE}")
+        except Exception:
+            pass
+
+    @staticmethod
+    def _error(exc: Exception) -> dict:
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    # --- document API (called from static/app.js) --------------------------
+
+    def get_startup_document(self):
+        """Return the file passed on the command line ("Open with"), if any."""
+        path, self._startup_path = self._startup_path, None
+        if not path:
+            return {"ok": True, "document": None}
+        try:
+            doc = self._documents.open(path)
+            self._update_title()
+            return {"ok": True, "document": doc}
+        except Exception as exc:
+            return self._error(exc)
+
+    def new_document(self):
+        doc = self._documents.new()
+        self._update_title()
+        return {"ok": True, "document": doc}
+
+    def open_document(self):
+        """Show an Open dialog and load the chosen Markdown file."""
+        current = self._documents.path
+        selected = self._run_dialog(
+            webview.FileDialog.OPEN,
+            os.path.dirname(current) if current else self._documents.notes_dir,
+            file_types=MARKDOWN_FILE_TYPES,
+        )
+        if not selected:
+            return {"ok": False, "cancelled": True}
+        try:
+            doc = self._documents.open(selected)
+            self._update_title()
+            return {"ok": True, "document": doc}
+        except Exception as exc:
+            return self._error(exc)
+
+    def save_document(self, text: str):
+        """Autosave: write the editor text to the current .md file (creating one if new)."""
+        try:
+            doc = self._documents.save(text or "")
+            self._update_title()
+            return {"ok": True, "document": doc}
+        except Exception as exc:
+            return self._error(exc)
+
+    def save_document_as(self, text: str):
+        """Show a Save As dialog and make the chosen path the current document."""
+        current = self._documents.path
+        directory = os.path.dirname(current) if current else self._documents.notes_dir
+        filename = os.path.basename(current) if current else "Untitled.md"
+        selected = self._run_dialog(webview.FileDialog.SAVE, directory, filename, MARKDOWN_FILE_TYPES)
+        if not selected:
+            return {"ok": False, "cancelled": True}
+        try:
+            doc = self._documents.save_as(selected, text or "")
+            self._update_title()
+            return {"ok": True, "document": doc}
+        except Exception as exc:
+            return self._error(exc)
+
+    # --- export ------------------------------------------------------------
 
     def save_file(self, base64_data: str, default_filename: str, file_type: str = "pdf"):
-        """Prompt a native Save File dialog and write exported bytes to disk."""
+        """Prompt a native Save File dialog and write exported bytes to disk.
+
+        PDF exports default to the Markdown file's own folder and name.
+        """
         if not self._window:
             return {"saved": False, "error": "Desktop window is not initialized."}
 
@@ -52,16 +150,12 @@ class DesktopApi:
         else:
             file_types = ("PDF Documents (*.pdf)", "All files (*.*)")
 
-        downloads_dir = os.path.join(os.path.expanduser("~"), "Downloads")
-        if not os.path.isdir(downloads_dir):
-            downloads_dir = os.path.expanduser("~")
+        directory = self._downloads_dir()
+        if file_type == "pdf" and self._documents.path:
+            hint = self._documents.suggested_export(default_filename, ".pdf")
+            directory, default_filename = hint["directory"], hint["filename"]
 
-        selected = self._open_save_dialog(downloads_dir, default_filename, file_types)
-
-        if not selected:
-            return {"saved": False, "cancelled": True}
-
-        target_path = selected[0] if isinstance(selected, (list, tuple)) else selected
+        target_path = self._open_save_dialog(directory, default_filename, file_types)
         if not target_path:
             return {"saved": False, "cancelled": True}
 
@@ -74,6 +168,17 @@ class DesktopApi:
             f.write(raw_bytes)
 
         return {"saved": True, "path": target_path}
+
+
+def startup_path_from_argv(argv=None):
+    """Return the first existing file argument (Explorer passes the file as argv[1])."""
+    for arg in (argv if argv is not None else sys.argv)[1:]:
+        if arg.startswith("-"):
+            continue
+        candidate = os.path.abspath(arg.strip('"'))
+        if os.path.isfile(candidate):
+            return candidate
+    return None
 
 
 def find_free_port(default_port=8000):
@@ -127,11 +232,16 @@ def main():
     # Allow WebView2 downloads as fallback alongside native save_file API
     webview.settings["ALLOW_DOWNLOADS"] = True
 
-    api = DesktopApi()
+    startup_path = startup_path_from_argv()
+    api = DesktopApi(startup_path=startup_path)
 
     # Launch native desktop application window
+    window_title = (
+        f"{os.path.basename(startup_path)} — {WINDOW_TITLE}" if startup_path
+        else f"{WINDOW_TITLE} — Zero-Break Continuous PDF"
+    )
     window = webview.create_window(
-        title="ContinuousMark Studio — Zero-Break Continuous PDF",
+        title=window_title,
         url=url,
         js_api=api,
         width=1380,

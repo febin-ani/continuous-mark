@@ -370,8 +370,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const res = await fetch(`/api/samples/${sampleName}`);
       if (res.ok) {
         const data = await res.json();
-        markdownInput.value = data.content;
-        updatePreview();
+        await startNewDocument(data.content);
       }
     } catch (err) {
       alert("Failed to load sample: " + err);
@@ -380,7 +379,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // --- 6. File Open & Drag-and-Drop ---
 
-  btnOpenFile.addEventListener("click", () => fileInput.click());
+  btnOpenFile.addEventListener("click", () => openDocumentFromDisk());
 
   fileInput.addEventListener("change", (e) => {
     const file = e.target.files[0];
@@ -388,19 +387,15 @@ document.addEventListener("DOMContentLoaded", () => {
     loadLocalFile(file);
   });
 
-  btnClear.addEventListener("click", () => {
-    if (markdownInput.value.length > 50) {
-      if (!confirm("Clear editor content?")) return;
-    }
-    markdownInput.value = "";
-    updatePreview();
-  });
+  // "New" keeps the current file on disk untouched and starts a fresh note.
+  btnClear.addEventListener("click", () => startNewDocument(""));
 
+  // Files picked via <input> or drag & drop have no disk path in the webview,
+  // so they open as a new note (saved on first edit) instead of overwriting the open file.
   const loadLocalFile = (file) => {
     const reader = new FileReader();
     reader.onload = (event) => {
-      markdownInput.value = event.target.result;
-      updatePreview();
+      startNewDocument(event.target.result);
     };
     reader.readAsText(file);
   };
@@ -498,7 +493,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   const saveExportedBlob = async (blob, filename, fileType) => {
-    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_file === "function") {
+    if (fileType !== "md" && window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_file === "function") {
       const base64Data = await blobToBase64(blob);
       const result = await window.pywebview.api.save_file(base64Data, filename, fileType);
       if (result && result.error) {
@@ -525,6 +520,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     currentDocumentTitle = extractDocumentTitle(markdown);
+    await flushAutosave();
 
     loadingOverlay.classList.add("active");
     loadingStatusTitle.textContent = "Generating Continuous PDF...";
@@ -754,25 +750,205 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Keyboard Shortcuts: Ctrl+S to Export PDF
+  // --- Document Autosave (.md) ---
+  // Desktop app: every edit is written to a real .md file (the file you opened, or a new
+  // note in Documents\ContinuousMark). Browser mode: edits are kept in localStorage.
+
+  const btnSaveAs = document.getElementById("btn-save-as");
+  const saveStatus = document.getElementById("save-status");
+  const saveStatusText = document.getElementById("save-status-text");
+  const WEB_DRAFT_KEY = "continuousmark.draft";
+  const AUTOSAVE_DELAY_MS = 500;
+
+  let desktopApi = null;
+  let currentDoc = null;      // { path, name, directory } once saved to disk
+  let isDirty = false;
+  let autosaveTimer = null;
+  let savePromise = Promise.resolve();
+
+  const setSaveStatus = (state, text, tooltip) => {
+    saveStatus.dataset.state = state;
+    saveStatusText.textContent = text;
+    saveStatus.title = tooltip || text;
+  };
+
+  const describeDoc = () => {
+    if (!desktopApi) return "Draft kept in this browser";
+    if (!currentDoc || !currentDoc.path) return "New note (not saved yet)";
+    return currentDoc.name;
+  };
+
+  const writeNow = async () => {
+    if (!isDirty) return;
+    const text = markdownInput.value;
+    isDirty = false;
+    if (!desktopApi) {
+      try {
+        localStorage.setItem(WEB_DRAFT_KEY, text);
+        setSaveStatus("saved", "Draft saved", "Draft saved in this browser");
+      } catch (e) {
+        setSaveStatus("error", "Draft not saved", String(e));
+      }
+      return;
+    }
+    setSaveStatus("saving", "Saving…", currentDoc && currentDoc.path);
+    try {
+      const res = await desktopApi.save_document(text);
+      if (!res || !res.ok) throw new Error((res && res.error) || "Unknown error");
+      currentDoc = res.document;
+      setSaveStatus("saved", `Saved · ${currentDoc.name}`, currentDoc.path);
+    } catch (err) {
+      isDirty = true;
+      setSaveStatus("error", "Not saved — click to retry", String(err.message || err));
+    }
+  };
+
+  const flushAutosave = () => {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    savePromise = savePromise.then(writeNow, writeNow);
+    return savePromise;
+  };
+
+  const scheduleAutosave = () => {
+    isDirty = true;
+    setSaveStatus("pending", "Unsaved changes", describeDoc());
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(flushAutosave, AUTOSAVE_DELAY_MS);
+  };
+
+  markdownInput.addEventListener("input", scheduleAutosave);
+  window.addEventListener("blur", () => { if (isDirty) flushAutosave(); });
+  document.addEventListener("visibilitychange", () => { if (isDirty) flushAutosave(); });
+  window.addEventListener("beforeunload", () => {
+    if (isDirty && !desktopApi) {
+      try { localStorage.setItem(WEB_DRAFT_KEY, markdownInput.value); } catch (e) {}
+    }
+  });
+  saveStatus.addEventListener("click", () => {
+    if (saveStatus.dataset.state === "error") { isDirty = true; flushAutosave(); }
+  });
+
+  const showDocument = (doc, text) => {
+    currentDoc = doc && doc.path ? doc : null;
+    isDirty = false;
+    if (typeof text === "string") markdownInput.value = text;
+    currentDocumentTitle = extractDocumentTitle(markdownInput.value);
+    setSaveStatus(currentDoc ? "saved" : "idle", currentDoc ? `Saved · ${currentDoc.name}` : describeDoc(),
+      currentDoc ? currentDoc.path : "Start typing — the note is saved automatically");
+    updatePreview();
+  };
+
+  // Starts a fresh, unsaved note. The previously open file keeps its last saved content.
+  const startNewDocument = async (text) => {
+    await flushAutosave();
+    if (desktopApi) {
+      try { await desktopApi.new_document(); } catch (e) { console.warn(e); }
+    }
+    showDocument(null, text);
+    if (!desktopApi && text) {
+      isDirty = true;
+      flushAutosave();
+    }
+  };
+
+  const openDocumentFromDisk = async () => {
+    if (!desktopApi) {
+      fileInput.click();
+      return;
+    }
+    await flushAutosave();
+    const res = await desktopApi.open_document();
+    if (res && res.ok) {
+      showDocument(res.document, res.document.text);
+    } else if (res && res.error) {
+      alert("Could not open file: " + res.error);
+    }
+  };
+
+  const saveDocumentAs = async () => {
+    if (!desktopApi) {
+      const blob = new Blob([markdownInput.value], { type: "text/markdown" });
+      const name = (extractDocumentTitle(markdownInput.value).replace(/[^\w\- ]+/g, "").trim() || "note") + ".md";
+      await saveExportedBlob(blob, name, "md");
+      return;
+    }
+    clearTimeout(autosaveTimer);
+    const res = await desktopApi.save_document_as(markdownInput.value);
+    if (res && res.ok) {
+      currentDoc = res.document;
+      isDirty = false;
+      setSaveStatus("saved", `Saved · ${currentDoc.name}`, currentDoc.path);
+    } else if (res && res.error) {
+      alert("Could not save file: " + res.error);
+    } else if (isDirty) {
+      flushAutosave();
+    }
+  };
+
+  btnSaveAs.addEventListener("click", saveDocumentAs);
+
+  // Keyboard Shortcuts: Ctrl+S export PDF, Ctrl+Shift+S save .md as, Ctrl+O open, Ctrl+N new
   window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === "s" && e.shiftKey) {
+      e.preventDefault();
+      saveDocumentAs();
+    } else if (key === "s") {
       e.preventDefault();
       btnExportPdf.click();
+    } else if (key === "o") {
+      e.preventDefault();
+      openDocumentFromDisk();
+    } else if (key === "n") {
+      e.preventDefault();
+      startNewDocument("");
     }
   });
 
-  // --- Initial Load: Load Comprehensive Showcase Sample ---
+  const waitForDesktopApi = () => new Promise((resolve) => {
+    const ready = () => window.pywebview && window.pywebview.api &&
+      typeof window.pywebview.api.save_document === "function";
+    if (ready()) return resolve(window.pywebview.api);
+    let done = false;
+    const finish = (value) => { if (!done) { done = true; resolve(value); } };
+    window.addEventListener("pywebviewready", () => finish(ready() ? window.pywebview.api : null));
+    // In a normal browser there is no pywebview bridge
+    setTimeout(() => finish(ready() ? window.pywebview.api : null), 1500);
+  });
+
+  // --- Initial Load: file from "Open with", saved draft, or the showcase sample ---
   (async () => {
+    desktopApi = await waitForDesktopApi();
+    btnOpenFile.title = desktopApi ? "Open Markdown File (Ctrl+O)" : "Open Markdown File";
+
+    if (desktopApi) {
+      try {
+        const res = await desktopApi.get_startup_document();
+        if (res && res.ok && res.document) {
+          showDocument(res.document, res.document.text);
+          return;
+        }
+        if (res && res.error) alert("Could not open file: " + res.error);
+      } catch (e) {
+        console.warn("Startup document unavailable", e);
+      }
+    } else {
+      let draft = null;
+      try { draft = localStorage.getItem(WEB_DRAFT_KEY); } catch (e) {}
+      if (draft) {
+        showDocument(null, draft);
+        setSaveStatus("saved", "Draft restored", "Restored from this browser");
+        return;
+      }
+    }
+
+    let initial = "# Welcome to ContinuousMark\n\nType your notes here...";
     try {
       const res = await fetch("/api/samples/comprehensive_notes");
-      if (res.ok) {
-        const data = await res.json();
-        markdownInput.value = data.content;
-      }
-    } catch (e) {
-      markdownInput.value = "# Welcome to ContinuousMark\n\nType your notes here...";
-    }
-    updatePreview();
+      if (res.ok) initial = (await res.json()).content;
+    } catch (e) {}
+    showDocument(null, initial);
   })();
 });

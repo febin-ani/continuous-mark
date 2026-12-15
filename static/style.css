@@ -867,3 +867,37 @@ body {
   font-size: 0.85rem;
   color: var(--text-muted);
 }
+
+/* --- Markdown autosave status --- */
+.save-status {
+  max-width: 260px;
+  cursor: default;
+}
+.save-status #save-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.save-status .save-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #8b949e;
+}
+.save-status[data-state="pending"] .save-dot,
+.save-status[data-state="saving"] .save-dot { background: #d29922; }
+.save-status[data-state="saved"] .save-dot { background: #3fb950; }
+.save-status[data-state="error"] { cursor: pointer; color: #f85149; }
+.save-status[data-state="error"] .save-dot { background: #f85149; }
+
+.toolbar-btn,
+.metrics-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.save-status { flex-shrink: 1; min-width: 0; }
+
+@media (max-width: 1500px) {
+  .continuous-badge { display: none; }
+}

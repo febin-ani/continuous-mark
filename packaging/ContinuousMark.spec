@@ -31,6 +31,7 @@ hiddenimports = [
     "markdown.extensions.sane_lists",
     "markdown.extensions.def_list",
     "markdown.extensions.attr_list",
+    "markdown.extensions.md_in_html",
 ]
 
 for pkg in ("webview", "pygments"):

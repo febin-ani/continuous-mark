@@ -115,6 +115,11 @@
         <span>Open File</span>
       </button>
 
+      <button id="btn-save-as" class="toolbar-btn" title="Save Markdown As… (Ctrl+Shift+S)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+        <span>Save As</span>
+      </button>
+
       <div class="sample-dropdown-container">
         <select id="sample-select" class="toolbar-select">
           <option value="" disabled selected>Load Sample Note...</option>
@@ -142,11 +147,15 @@
       <button class="tool-fmt-btn" data-fmt="checklist" title="Insert Checklist">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
       </button>
-      <button id="btn-clear" class="toolbar-btn text-muted" title="Clear Editor">Clear</button>
+      <button id="btn-clear" class="toolbar-btn text-muted" title="Start a new note (Ctrl+N). The current file stays saved.">New</button>
     </div>
 
     <div class="toolbar-right">
-      <div class="metrics-badge">
+      <div class="metrics-badge save-status" id="save-status" data-state="idle" title="">
+        <span class="save-dot"></span>
+        <span id="save-status-text">Not saved yet</span>
+      </div>
+      <div class="metrics-badge continuous-badge">
         <span class="pulse-dot"></span>
         <span id="metric-continuous-status">1 Continuous Page</span>
       </div>
