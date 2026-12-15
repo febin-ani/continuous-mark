@@ -5,9 +5,10 @@ LaTeX Math protection (KaTeX), Mermaid diagrams, and Task lists.
 """
 
 import re
+import html as html_lib
 import markdown
 from pygments.formatters import HtmlFormatter
-from typing import Tuple, Dict, Any
+from typing import Tuple, Dict
 
 # Map themes to Pygments styles
 THEME_PYGMENTS_MAP = {
@@ -17,6 +18,9 @@ THEME_PYGMENTS_MAP = {
     'academic': 'default',
     'dracula': 'dracula',
     'nord': 'nord',
+    'obsidian': 'one-dark',
+    'tokyo-night': 'night-owl',
+    'sunset-warm': 'gruvbox-light',
     'solarized-light': 'solarized-light',
     'solarized-dark': 'solarized-dark'
 }
@@ -34,6 +38,36 @@ class MarkdownEngine:
     def __init__(self):
         pass
 
+    def _protect_code(self, text: str) -> Tuple[str, Dict[str, str]]:
+        """Temporarily remove fenced code blocks and inline code spans so that
+        math/callout transforms never touch their contents."""
+        code_map = {}
+        counter = 0
+
+        def stash(value: str) -> str:
+            nonlocal counter
+            key = f"XXCODESTASH{counter}XX"
+            counter += 1
+            code_map[key] = value
+            return key
+
+        # Fenced code blocks (``` or ~~~), including their fences.
+        text = re.sub(
+            r'^([ \t]*)(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\2[ \t]*$',
+            lambda m: stash(m.group(0)),
+            text,
+            flags=re.DOTALL | re.MULTILINE,
+        )
+        # Inline code spans (`code`, ``code``).
+        text = re.sub(r'(`+)(?!`)(.+?)(?<!`)\1(?!`)', lambda m: stash(m.group(0)), text)
+        return text, code_map
+
+    @staticmethod
+    def _restore_stash(text: str, stash_map: Dict[str, str]) -> str:
+        for key, value in stash_map.items():
+            text = text.replace(key, value)
+        return text
+
     def _protect_math(self, text: str) -> Tuple[str, Dict[str, str]]:
         """Protect LaTeX math formulas from markdown formatting parser."""
         math_map = {}
@@ -44,24 +78,28 @@ class MarkdownEngine:
             nonlocal counter
             key = f"XXMATHBLOCK{counter}XX"
             counter += 1
-            formula = match.group(1).strip()
+            formula = html_lib.escape(match.group(1).strip(), quote=False)
             math_map[key] = f'<div class="katex-display-math">$${formula}$$</div>'
             return f"\n\n{key}\n\n"
 
-        text = re.sub(r'\$\$(.+?)\$\$', replace_block_math, text, flags=re.DOTALL)
+        text = re.sub(r'(?<!\\)\$\$(.+?)\$\$', replace_block_math, text, flags=re.DOTALL)
 
-        # Protect Inline Math: $ ... $ (exclude escaped \$ and empty or money symbols)
+        # Protect Inline Math: $...$ (pandoc rules) - the opening $ must be followed by a
+        # non-space, the closing $ must be preceded by a non-space and must not be followed
+        # by a digit. This keeps prices such as "$5 and $10" as plain text.
         def replace_inline_math(match):
             nonlocal counter
             key = f"XXMATHINLINE{counter}XX"
             counter += 1
-            formula = match.group(1).strip()
+            formula = html_lib.escape(match.group(1), quote=False)
             math_map[key] = f'<span class="katex-inline-math">${formula}$</span>'
             return key
 
-        # Match $...$ where opening $ is preceded by space, punctuation or line start,
-        # and closing $ is followed by space, punctuation or line end.
-        text = re.sub(r'(?<!\\)(?<!\$)\$(?!\$)([^\n\$]+?)(?<!\\)\$(?!\$)', replace_inline_math, text)
+        text = re.sub(
+            r'(?<![\\$])\$(?![\s$])([^\n$]*?[^\s\\$])\$(?![$\d])',
+            replace_inline_math,
+            text,
+        )
 
         return text, math_map
 
@@ -98,12 +136,12 @@ class MarkdownEngine:
                 cleaned_lines.append(cleaned_line)
             inner_md = "\n".join(cleaned_lines).strip()
             icon_svg = CALLOUT_ICONS.get(admon_type, '')
-            return f'''<div class="callout callout-{admon_type.lower()}">
-  <div class="callout-title">
+            return f'''<div class="callout callout-{admon_type.lower()}" markdown="1">
+  <div class="callout-title" markdown="0">
     {icon_svg}
     <span>{admon_type.capitalize()}</span>
   </div>
-  <div class="callout-body">
+  <div class="callout-body" markdown="1">
 
 {inner_md}
 
@@ -139,11 +177,13 @@ class MarkdownEngine:
         # 1. Protect Mermaid diagrams
         text, mermaid_map = self._protect_mermaid(markdown_text)
 
-        # 2. Protect LaTeX Math
+        # 2. Protect LaTeX Math (code blocks/spans are stashed so their `$` stay literal)
+        text, code_map = self._protect_code(text)
         text, math_map = self._protect_math(text)
 
-        # 3. Transform GitHub callouts
+        # 3. Transform GitHub callouts, then put the code back for Markdown to render
         text = self._transform_github_admonitions(text)
+        text = self._restore_stash(text, code_map)
 
         # 4. Configure Python-Markdown extensions
         extensions = [
@@ -154,7 +194,8 @@ class MarkdownEngine:
             'markdown.extensions.toc',
             'markdown.extensions.sane_lists',
             'markdown.extensions.def_list',
-            'markdown.extensions.attr_list'
+            'markdown.extensions.attr_list',
+            'markdown.extensions.md_in_html'
         ]
 
         extension_configs = {

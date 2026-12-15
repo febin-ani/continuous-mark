@@ -85,3 +85,40 @@ def test_desktop_api_save_file():
         assert res["path"].endswith(".pdf")
         with open(res["path"], "rb") as f:
             assert f.read() == payload
+
+
+def test_math_is_not_applied_inside_code_or_prices():
+    engine = MarkdownEngine()
+    html = engine.render_to_html(
+        "```bash\necho $HOME $PATH\n```\n\nCosts $5 and $10. Inline `$x$` and math $a<b$.\n"
+    )
+    assert "katex-inline-math\">$HOME" not in html
+    assert "Costs $5 and $10." in html
+    assert "<code>$x$</code>" in html
+    assert '<span class="katex-inline-math">$a&lt;b$</span>' in html
+
+
+def test_callout_body_renders_markdown():
+    html = MarkdownEngine().render_to_html("> [!TIP]\n> Use **bold** and `code`\n")
+    assert "<strong>bold</strong>" in html
+    assert "<code>code</code>" in html
+
+
+def test_template_escapes_metadata_and_ignores_placeholders_in_content():
+    from converter import ContinuousPDFConverter
+
+    html = ContinuousPDFConverter().render_html_document(
+        "Literal {{ timestamp }} and {% if show_header %}kept{% endif %}",
+        title="<script>alert(1)</script>",
+        show_header=True,
+    )
+    assert "<title>&lt;script&gt;alert(1)&lt;/script&gt;</title>" in html
+    assert "Literal {{ timestamp }}" in html
+    assert "{% if show_header %}kept{% endif %}" in html
+
+
+def test_sample_name_validation_and_size_limits():
+    client = TestClient(app)
+    assert client.get("/api/samples/..%5C..%5Capp").status_code == 404
+    res = client.post("/api/render-preview", json={"markdown": "# x", "width_px": 0})
+    assert res.status_code == 422

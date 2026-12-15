@@ -15,6 +15,7 @@ import asyncio
 import tempfile
 import datetime
 import subprocess
+import html as html_lib
 import urllib.request
 from typing import Optional, Dict, Any, Tuple
 import websockets
@@ -305,7 +306,10 @@ MERMAID_THEME_MAP = {
     'notion': 'neutral',
     'academic': 'neutral',
     'dracula': 'dark',
-    'nord': 'dark'
+    'nord': 'dark',
+    'obsidian': 'dark',
+    'tokyo-night': 'dark',
+    'sunset-warm': 'neutral'
 }
 
 
@@ -412,31 +416,35 @@ class ContinuousPDFConverter:
 
         custom_variables_str = "\n      ".join(custom_vars_list)
 
-        # Replace template placeholders
+        # Resolve conditional blocks first, on the bare template, so user content can
+        # never be interpreted as template syntax.
         rendered = self.template_content
-        rendered = rendered.replace("{{ title }}", title)
-        rendered = rendered.replace("{{ width_px }}", str(width_px))
-        rendered = rendered.replace("{{ padding_px }}", str(padding_px))
-        rendered = rendered.replace("{{ theme_variables }}", theme_variables)
-        rendered = rendered.replace("{{ custom_variables }}", custom_variables_str)
-        rendered = rendered.replace("{{ pygments_css }}", pygments_css)
-        rendered = rendered.replace("{{ content_html }}", content_html)
-        rendered = rendered.replace("{{ mermaid_theme }}", mermaid_theme)
-        rendered = rendered.replace("{{ timestamp }}", timestamp)
-        rendered = rendered.replace("{{ header_title }}", header_title or title)
-        rendered = rendered.replace("{{ footer_text }}", footer_text or "Generated with ContinuousMark")
-        rendered = rendered.replace("{{ custom_css }}", custom_css or "")
+        for flag_name, enabled in (("show_header", show_header), ("show_footer", show_footer)):
+            pattern = r'\{%\s*if\s+' + flag_name + r'\s*%\}(.*?)\{%\s*endif\s*%\}'
+            rendered = re.sub(pattern, (lambda m: m.group(1)) if enabled else "", rendered, flags=re.DOTALL)
 
-        # Handle show_header & show_footer conditional blocks
-        if show_header:
-            rendered = re.sub(r'\{%\s*if\s+show_header\s*%\}(.*?)\{%\s*endif\s*%\}', r'\1', rendered, flags=re.DOTALL)
-        else:
-            rendered = re.sub(r'\{%\s*if\s+show_header\s*%\}.*?\{%\s*endif\s*%\}', '', rendered, flags=re.DOTALL)
+        esc = lambda value: html_lib.escape(str(value), quote=True)
+        values = {
+            "title": esc(title),
+            "width_px": str(int(width_px)),
+            "padding_px": str(int(padding_px)),
+            "theme_variables": theme_variables,
+            "custom_variables": custom_variables_str,
+            "pygments_css": pygments_css,
+            "content_html": content_html,
+            "mermaid_theme": mermaid_theme,
+            "timestamp": esc(timestamp),
+            "header_title": esc(header_title or title),
+            "footer_text": esc(footer_text or "Generated with ContinuousMark"),
+            "custom_css": (custom_css or "").replace("</", "<\\/"),
+        }
 
-        if show_footer:
-            rendered = re.sub(r'\{%\s*if\s+show_footer\s*%\}(.*?)\{%\s*endif\s*%\}', r'\1', rendered, flags=re.DOTALL)
-        else:
-            rendered = re.sub(r'\{%\s*if\s+show_footer\s*%\}.*?\{%\s*endif\s*%\}', '', rendered, flags=re.DOTALL)
+        # Single-pass substitution: inserted values are never re-scanned for placeholders.
+        rendered = re.sub(
+            r'\{\{\s*(\w+)\s*\}\}',
+            lambda m: values.get(m.group(1), m.group(0)),
+            rendered,
+        )
 
         return rendered
 
@@ -455,9 +463,9 @@ class ContinuousPDFConverter:
         # Launch Chrome with an isolated temp profile and dynamic remote debugging port
         user_data_dir = tempfile.mkdtemp(prefix="continuousmark_chrome_")
         popen_kwargs = dict(
-            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            text=True,
+            stderr=subprocess.DEVNULL,
         )
         if sys.platform == "win32":
             popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
@@ -476,25 +484,28 @@ class ContinuousPDFConverter:
         ], **popen_kwargs)
 
         cdp_port = None
-        stderr_lines = []
         try:
-            # Read stderr to extract dynamic port
-            start_time = time.time()
-            while time.time() - start_time < 8.0:
-                line = proc.stderr.readline()
-                if line:
-                    stderr_lines.append(line.strip())
-                    m = re.search(r'ws://127\.0\.0\.1:(\d+)/', line)
-                    if m:
-                        cdp_port = int(m.group(1))
-                        break
-                elif proc.poll() is not None:
+            # Chrome writes the chosen debugging port to <user-data-dir>/DevToolsActivePort.
+            # Polling the file never blocks the event loop and avoids an undrained stderr pipe.
+            port_file = os.path.join(user_data_dir, "DevToolsActivePort")
+            deadline = time.time() + 15.0
+            while time.time() < deadline:
+                if os.path.exists(port_file):
+                    try:
+                        with open(port_file, "r", encoding="utf-8") as pf:
+                            first_line = pf.readline().strip()
+                        if first_line.isdigit():
+                            cdp_port = int(first_line)
+                            break
+                    except OSError:
+                        pass
+                if proc.poll() is not None:
                     break
                 await asyncio.sleep(0.05)
 
             if not cdp_port:
-                tail = " | ".join(stderr_lines[-5:]) if stderr_lines else "no stderr output"
-                raise RuntimeError(f"Failed to capture Chrome DevTools debugging port ({tail}).")
+                status = f"exit code {proc.returncode}" if proc.poll() is not None else "timed out"
+                raise RuntimeError(f"Failed to capture Chrome DevTools debugging port ({status}).")
 
             # Get target page websocket URL
             json_url = f"http://127.0.0.1:{cdp_port}/json/list"
@@ -506,6 +517,21 @@ class ContinuousPDFConverter:
             # Connect via WebSockets
             async with websockets.connect(ws_url, max_size=100 * 1024 * 1024) as ws:
                 msg_id = 0
+                seen_events = set()
+
+                async def wait_for_event(name: str, timeout: float):
+                    if name in seen_events:
+                        return True
+                    try:
+                        async with asyncio.timeout(timeout):
+                            while True:
+                                resp = json.loads(await ws.recv())
+                                if resp.get('method'):
+                                    seen_events.add(resp['method'])
+                                if resp.get('method') == name:
+                                    return True
+                    except TimeoutError:
+                        return False
 
                 async def cdp_call(method: str, params: Optional[Dict[str, Any]] = None):
                     nonlocal msg_id
@@ -516,6 +542,8 @@ class ContinuousPDFConverter:
                     while True:
                         msg = await ws.recv()
                         resp = json.loads(msg)
+                        if resp.get('method'):
+                            seen_events.add(resp['method'])
                         if resp.get('id') == mid:
                             if 'error' in resp:
                                 raise RuntimeError(f"CDP error calling {method}: {resp['error']}")
@@ -535,10 +563,13 @@ class ContinuousPDFConverter:
 
                 # 3. Navigate to rendered HTML file
                 file_url = 'file:///' + os.path.abspath(html_file_path).replace('\\', '/')
-                await cdp_call('Page.navigate', {'url': file_url})
+                seen_events.clear()
+                nav = await cdp_call('Page.navigate', {'url': file_url})
+                if nav.get('errorText'):
+                    raise RuntimeError(f"Failed to load rendered document: {nav['errorText']}")
 
-                # 4. Wait for DOM ready & KaTeX/Mermaid rendering
-                await asyncio.sleep(0.6)
+                # 4. Wait for the load event (CDN scripts for KaTeX/Mermaid included)
+                await wait_for_event('Page.loadEventFired', timeout=20.0)
 
                 # 5. Measure exact dynamic content height
                 eval_script = """

@@ -427,12 +427,15 @@
     document.addEventListener("DOMContentLoaded", function() {
       // Initialize KaTeX auto-render if available
       if (window.renderMathInElement) {
-        renderMathInElement(document.getElementById('continuous-document'), {
-          delimiters: [
-            {left: '$$', right: '$$', display: true},
-            {left: '$', right: '$', display: false}
-          ],
-          throwOnError: false
+        // Only render math the server identified, so stray `$` (prices etc.) stay literal
+        document.querySelectorAll('.katex-display-math, .katex-inline-math').forEach(function(el) {
+          renderMathInElement(el, {
+            delimiters: [
+              {left: '$$', right: '$$', display: true},
+              {left: '$', right: '$', display: false}
+            ],
+            throwOnError: false
+          });
         });
       }
 

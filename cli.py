@@ -7,7 +7,6 @@ import os
 import sys
 import time
 import argparse
-from typing import List
 
 from converter import ContinuousPDFConverter, THEME_STYLES
 
@@ -65,6 +64,11 @@ def main():
 
     args = parser.parse_args()
 
+    if not 200 <= args.width <= 4000:
+        parser.error("--width must be between 200 and 4000 pixels")
+    if not 0 <= args.padding <= 400:
+        parser.error("--padding must be between 0 and 400 pixels")
+
     input_path = os.path.abspath(args.input)
     if not os.path.exists(input_path):
         print(f"Error: Input path '{input_path}' does not exist.", file=sys.stderr)
@@ -93,11 +97,14 @@ def main():
                     if mtime != last_mtime:
                         last_mtime = mtime
                         print(f"[{time.strftime('%H:%M:%S')}] Change detected. Rebuilding PDF...")
-                        convert_single_file(
-                            converter, input_path, output_path,
-                            args.theme, args.width, args.padding,
-                            args.header, args.footer, args.line_numbers
-                        )
+                        try:
+                            convert_single_file(
+                                converter, input_path, output_path,
+                                args.theme, args.width, args.padding,
+                                args.header, args.footer, args.line_numbers
+                            )
+                        except Exception as exc:
+                            print(f"  [ERROR] {exc}", file=sys.stderr)
                     time.sleep(1.0)
                 except KeyboardInterrupt:
                     print("\nStopped watching.")
@@ -112,7 +119,11 @@ def main():
     elif os.path.isdir(input_path):
         out_dir = args.output or os.path.join(input_path, "continuous_pdfs")
         os.makedirs(out_dir, exist_ok=True)
-        md_files = [f for f in os.listdir(input_path) if f.endswith((".md", ".markdown", ".txt"))]
+        md_files = sorted(
+            f for f in os.listdir(input_path)
+            if f.lower().endswith((".md", ".markdown", ".txt"))
+            and os.path.isfile(os.path.join(input_path, f))
+        )
 
         if not md_files:
             print(f"No markdown files found in directory '{input_path}'.")
