@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1
+
+### New
+- **Images** — insert them with the new toolbar button, drag and drop them onto the editor, or paste them. Each image goes in at the cursor on its own line and fits the page width. Images are stored inside the note, so the `.md` file and the exported PDF stay self-contained.
+- **Crop images** — click an image in the preview to crop it, or remove it.
+
+### Fixed
+- The live preview no longer flickers or jumps while you type.
+
 ## 1.1.0
 
 ### New
