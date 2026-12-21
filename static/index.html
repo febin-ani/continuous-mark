@@ -142,6 +142,10 @@
       <button class="tool-fmt-btn" data-fmt="checklist" title="Insert Checklist" aria-label="Insert Checklist">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
       </button>
+      <input type="file" id="image-input" accept="image/*" multiple style="display: none;">
+      <button id="btn-insert-image" class="tool-fmt-btn" title="Insert Image (or drop / paste one). Click an image in the preview to crop it." aria-label="Insert Image">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+      </button>
       <button id="btn-clear" class="toolbar-btn text-muted" title="Start a new note (Ctrl+N). The current file stays saved.">New</button>
     </div>
 
@@ -177,7 +181,7 @@
         <div id="drop-overlay" class="drop-overlay">
           <div class="drop-modal">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-            <p>Drop your Markdown file to import</p>
+            <p>Drop a Markdown file to open, or an image to insert</p>
           </div>
         </div>
       </div>
@@ -453,6 +457,29 @@
       <div class="modal-footer">
         <button id="btn-cancel-batch" class="btn btn-secondary">Cancel</button>
         <button id="btn-run-batch" class="btn btn-primary" disabled>Convert All to Continuous PDFs</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Crop Modal -->
+  <div id="crop-modal" class="modal-backdrop">
+    <div class="modal-dialog crop-dialog" role="dialog" aria-modal="true" aria-labelledby="crop-modal-title">
+      <div class="modal-header">
+        <h3 id="crop-modal-title">Crop Image</h3>
+        <button id="btn-close-crop" class="btn-icon" aria-label="Close crop">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">Drag on the image to select the area to keep. Drag inside the box to move it.</p>
+        <div class="crop-area" id="crop-area">
+          <img id="crop-image" alt="Image being cropped" draggable="false">
+          <div id="crop-box" class="crop-box" hidden></div>
+        </div>
+        <p class="crop-size" id="crop-size"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-remove-image" class="btn btn-secondary crop-remove">Remove Image</button>
+        <button id="btn-cancel-crop" class="btn btn-secondary">Cancel</button>
+        <button id="btn-apply-crop" class="btn btn-primary" disabled>Apply Crop</button>
       </div>
     </div>
   </div>

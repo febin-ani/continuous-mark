@@ -7,7 +7,18 @@
 document.addEventListener("DOMContentLoaded", () => {
   // Main Elements
   const markdownInput = document.getElementById("markdown-input");
-  const previewFrame = document.getElementById("preview-frame");
+  // Two iframes: the visible one, and a hidden back buffer the next render
+  // loads into. They swap only once the new render is fully laid out, so
+  // typing never shows a blank or half-styled frame.
+  let previewFrame = document.getElementById("preview-frame");
+  let previewBackFrame = previewFrame.cloneNode(false);
+  previewBackFrame.removeAttribute("id");
+  previewBackFrame.classList.add("preview-buffer");
+  previewBackFrame.setAttribute("aria-hidden", "true");
+  previewBackFrame.tabIndex = -1;
+  previewFrame.classList.add("preview-buffer", "is-front");
+  previewFrame.parentNode.appendChild(previewBackFrame);
+  let renderSeq = 0;
   const previewStage = document.getElementById("preview-stage");
   const previewWidthLabel = document.getElementById("preview-width-label");
   const themeSelect = document.getElementById("theme-select");
@@ -278,6 +289,7 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   const updatePreview = async () => {
+    const seq = ++renderSeq;
     const markdown = markdownInput.value;
     const theme = themeSelect.value;
     const width_px = parseInt(custWidth.value, 10);
@@ -332,30 +344,53 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (!response.ok) throw new Error("Preview generation failed");
       const data = await response.json();
+      if (seq !== renderSeq) return; // a newer render has started
 
-      // Write rendered HTML into iframe
-      const doc = previewFrame.contentWindow.document;
-      doc.open();
-      doc.write(data.html);
-      doc.close();
+      // Load the render into the hidden back buffer
+      const back = previewBackFrame;
+      back.style.height = previewFrame.style.height;
+      await new Promise((resolve) => {
+        back.addEventListener("load", resolve, { once: true });
+        back.srcdoc = data.html;
+      });
+      if (seq !== renderSeq) return;
 
-      // Adjust iframe height dynamically after load
+      // Let web fonts, KaTeX and Mermaid settle before showing it
+      const doc = back.contentWindow.document;
+      try { await doc.fonts.ready; } catch (_) {}
+      await new Promise((r) => setTimeout(r, 120));
+      if (seq !== renderSeq) return;
+
+      const measure = (d) => {
+        const container = d.getElementById("continuous-document");
+        if (container) return Math.ceil(container.getBoundingClientRect().height);
+        const el = d.documentElement;
+        return el ? Math.max(el.scrollHeight, el.offsetHeight) : 400;
+      };
+      const applyHeight = (frame, h) => {
+        frame.style.height = `${h + 20}px`;
+        metricHeight.textContent = `Height: ${h.toLocaleString()} px`;
+      };
+      applyHeight(back, measure(doc));
+      wirePreviewImages(doc);
+
+      // Swap: the back buffer becomes the visible preview
+      back.classList.add("is-front");
+      back.id = "preview-frame";
+      back.removeAttribute("aria-hidden");
+      back.removeAttribute("tabindex");
+      previewFrame.classList.remove("is-front");
+      previewFrame.removeAttribute("id");
+      previewFrame.setAttribute("aria-hidden", "true");
+      previewFrame.tabIndex = -1;
+      previewBackFrame = previewFrame;
+      previewFrame = back;
+
+      // Mermaid can still grow after the swap; correct the height once more
       setTimeout(() => {
-        try {
-          const docElement = doc.documentElement;
-          const container = doc.getElementById("continuous-document");
-          let measuredHeight = 400;
-          if (container) {
-            measuredHeight = Math.ceil(container.getBoundingClientRect().height);
-          } else if (docElement) {
-            measuredHeight = Math.max(docElement.scrollHeight, docElement.offsetHeight);
-          }
-          previewFrame.style.height = `${measuredHeight + 20}px`;
-          metricHeight.textContent = `Height: ${measuredHeight.toLocaleString()} px`;
-        } catch (e) {
-          console.warn("Could not calculate iframe height", e);
-        }
-      }, 350);
+        if (seq !== renderSeq) return;
+        try { applyHeight(back, measure(doc)); } catch (_) {}
+      }, 400);
 
     } catch (err) {
       console.error("Preview error:", err);
@@ -427,8 +462,13 @@ document.addEventListener("DOMContentLoaded", () => {
     dragCounter = 0;
     dropOverlay.classList.remove("active");
     if (batchModal.classList.contains("active")) return;
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      loadLocalFile(e.dataTransfer.files[0]);
+    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    if (files.length === 0) return;
+    const images = files.filter(isImageFile);
+    if (images.length > 0) {
+      insertImageFiles(images);
+    } else {
+      loadLocalFile(files[0]);
     }
   });
 
@@ -478,6 +518,252 @@ document.addEventListener("DOMContentLoaded", () => {
     markdownInput.focus();
     schedulePreviewUpdate(100);
   };
+
+  // --- 7b. Images: insert, drop, paste, crop ---
+  //
+  // Images are embedded as data URIs so the note stays a single portable .md
+  // file and renders the same in the preview and the exported PDF. To keep the
+  // text readable, the body gets a short reference (![alt][img-3]) and the
+  // long data URI goes in a reference definition at the end of the note.
+
+  const MAX_IMAGE_WIDTH = 1600;
+  const imageInput = document.getElementById("image-input");
+  const btnInsertImage = document.getElementById("btn-insert-image");
+  const cropModal = document.getElementById("crop-modal");
+  const cropArea = document.getElementById("crop-area");
+  const cropImage = document.getElementById("crop-image");
+  const cropBox = document.getElementById("crop-box");
+  const cropSize = document.getElementById("crop-size");
+  const btnApplyCrop = document.getElementById("btn-apply-crop");
+  const btnCancelCrop = document.getElementById("btn-cancel-crop");
+  const btnCloseCrop = document.getElementById("btn-close-crop");
+  const btnRemoveImage = document.getElementById("btn-remove-image");
+
+  function isImageFile(file) {
+    return file && /^image\//.test(file.type);
+  }
+
+  const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  const loadImage = (src) => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not read image"));
+    img.src = src;
+  });
+
+  // Draw (part of) an image to a canvas and return a data URI, keeping JPEGs
+  // as JPEG and everything else as PNG (so transparency survives).
+  const encodeImage = (img, mime, sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight) => {
+    const scale = Math.min(1, MAX_IMAGE_WIDTH / sw);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(sw * scale));
+    canvas.height = Math.max(1, Math.round(sh * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    const outType = /jpe?g/.test(mime) ? "image/jpeg" : "image/png";
+    return canvas.toDataURL(outType, 0.88);
+  };
+
+  const nextImageId = (text) => {
+    let max = 0;
+    for (const m of text.matchAll(/^\[img-(\d+)\]:/gm)) max = Math.max(max, parseInt(m[1], 10));
+    return max + 1;
+  };
+
+  // Put new text into the editor and notify listeners (preview, autosave)
+  const commitEditorText = (text, caret) => {
+    markdownInput.value = text;
+    if (caret != null) markdownInput.setSelectionRange(caret, caret);
+    markdownInput.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  const insertImageFiles = async (files) => {
+    const start = markdownInput.selectionStart;
+    const end = markdownInput.selectionEnd;
+    let text = markdownInput.value;
+    let id = nextImageId(text);
+    const refs = [];
+    const defs = [];
+    for (const file of files) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await loadImage(url);
+        const dataUri = encodeImage(img, file.type);
+        const alt = (file.name || "image").replace(/\.[^.]+$/, "").replace(/[[\]]/g, "");
+        refs.push(`![${alt}][img-${id}]`);
+        defs.push(`[img-${id}]: ${dataUri}`);
+        id++;
+      } catch (err) {
+        console.error("Image insert failed:", err);
+        alert(`Could not insert "${file.name}": ${err.message}`);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    if (refs.length === 0) return;
+
+    // Each image goes on its own paragraph line so it spans the column
+    const before = text.slice(0, start);
+    const after = text.slice(end);
+    const lead = before === "" || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+    const trail = after.startsWith("\n") ? "\n" : "\n\n";
+    const block = lead + refs.join("\n\n") + trail;
+    text = before + block + after;
+    const caret = before.length + block.length;
+
+    text = text.replace(/\s*$/, "") + "\n\n" + defs.join("\n") + "\n";
+    commitEditorText(text, caret);
+    markdownInput.focus();
+  };
+
+  btnInsertImage.addEventListener("click", () => imageInput.click());
+  imageInput.addEventListener("change", () => {
+    const files = Array.from(imageInput.files || []).filter(isImageFile);
+    imageInput.value = "";
+    if (files.length) insertImageFiles(files);
+  });
+
+  markdownInput.addEventListener("paste", (e) => {
+    const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(isImageFile);
+    if (files.length === 0) return;
+    e.preventDefault();
+    insertImageFiles(files);
+  });
+
+  // Click an embedded image in the preview to crop it
+  const wirePreviewImages = (doc) => {
+    const style = doc.createElement("style");
+    style.textContent = 'img[src^="data:image/"]{cursor:pointer}img[src^="data:image/"]:hover{outline:2px solid rgba(88,166,255,.7);outline-offset:2px}';
+    doc.head.appendChild(style);
+    doc.querySelectorAll('img[src^="data:image/"]').forEach((img) => {
+      img.title = "Click to crop";
+    });
+    doc.addEventListener("click", (e) => {
+      const img = e.target.closest && e.target.closest("img");
+      if (!img) return;
+      const src = img.getAttribute("src") || "";
+      if (!src.startsWith("data:image/")) return;
+      e.preventDefault();
+      openCrop(src);
+    });
+  };
+
+  // --- Crop dialog ---
+  let cropSrc = null;
+  let cropSel = null; // {x, y, w, h} in displayed pixels
+  let cropDrag = null;
+
+  const drawCropBox = () => {
+    if (!cropSel || cropSel.w < 4 || cropSel.h < 4) {
+      cropBox.hidden = true;
+      btnApplyCrop.disabled = true;
+      cropSize.textContent = `${cropImage.naturalWidth} × ${cropImage.naturalHeight} px`;
+      return;
+    }
+    cropBox.hidden = false;
+    btnApplyCrop.disabled = false;
+    Object.assign(cropBox.style, {
+      left: `${cropSel.x}px`, top: `${cropSel.y}px`,
+      width: `${cropSel.w}px`, height: `${cropSel.h}px`
+    });
+    const r = cropImage.naturalWidth / cropImage.clientWidth;
+    cropSize.textContent = `Keep ${Math.round(cropSel.w * r)} × ${Math.round(cropSel.h * r)} px of ${cropImage.naturalWidth} × ${cropImage.naturalHeight} px`;
+  };
+
+  const openCrop = (src) => {
+    cropSrc = src;
+    cropSel = null;
+    cropImage.onload = drawCropBox;
+    cropImage.src = src;
+    cropModal.classList.add("active");
+    setTimeout(() => btnCloseCrop.focus(), 50);
+  };
+
+  const closeCrop = () => {
+    cropModal.classList.remove("active");
+    cropSrc = null;
+    cropDrag = null;
+    cropImage.removeAttribute("src");
+  };
+
+  const pointInImage = (e) => {
+    const rect = cropImage.getBoundingClientRect();
+    return {
+      x: Math.min(Math.max(e.clientX - rect.left, 0), rect.width),
+      y: Math.min(Math.max(e.clientY - rect.top, 0), rect.height),
+      w: rect.width, h: rect.height
+    };
+  };
+
+  cropArea.addEventListener("pointerdown", (e) => {
+    if (!cropSrc || e.button !== 0) return;
+    e.preventDefault();
+    const p = pointInImage(e);
+    const inside = cropSel && p.x >= cropSel.x && p.x <= cropSel.x + cropSel.w &&
+      p.y >= cropSel.y && p.y <= cropSel.y + cropSel.h;
+    cropDrag = inside
+      ? { mode: "move", ox: p.x - cropSel.x, oy: p.y - cropSel.y }
+      : { mode: "draw", sx: p.x, sy: p.y };
+    cropArea.setPointerCapture(e.pointerId);
+  });
+
+  cropArea.addEventListener("pointermove", (e) => {
+    if (!cropDrag) return;
+    const p = pointInImage(e);
+    if (cropDrag.mode === "draw") {
+      cropSel = {
+        x: Math.min(cropDrag.sx, p.x), y: Math.min(cropDrag.sy, p.y),
+        w: Math.abs(p.x - cropDrag.sx), h: Math.abs(p.y - cropDrag.sy)
+      };
+    } else {
+      cropSel.x = Math.min(Math.max(p.x - cropDrag.ox, 0), p.w - cropSel.w);
+      cropSel.y = Math.min(Math.max(p.y - cropDrag.oy, 0), p.h - cropSel.h);
+    }
+    drawCropBox();
+  });
+
+  const endCropDrag = () => { cropDrag = null; };
+  cropArea.addEventListener("pointerup", endCropDrag);
+  cropArea.addEventListener("pointercancel", endCropDrag);
+
+  btnApplyCrop.addEventListener("click", () => {
+    if (!cropSrc || !cropSel) return;
+    const r = cropImage.naturalWidth / cropImage.clientWidth;
+    const mime = (cropSrc.match(/^data:([^;,]+)/) || [])[1] || "image/png";
+    const newSrc = encodeImage(
+      cropImage, mime,
+      Math.round(cropSel.x * r), Math.round(cropSel.y * r),
+      Math.max(1, Math.round(cropSel.w * r)), Math.max(1, Math.round(cropSel.h * r))
+    );
+    const text = markdownInput.value;
+    if (!text.includes(cropSrc)) {
+      alert("This image isn't embedded in the note, so it can't be cropped here.");
+      closeCrop();
+      return;
+    }
+    commitEditorText(text.split(cropSrc).join(newSrc), markdownInput.selectionStart);
+    closeCrop();
+  });
+
+  btnRemoveImage.addEventListener("click", () => {
+    if (!cropSrc) return;
+    let text = markdownInput.value;
+    const src = escapeRegExp(cropSrc);
+    const def = text.match(new RegExp(`^\\[([^\\]]+)\\]:[ \\t]*${src}[ \\t]*\\n?`, "m"));
+    if (def) {
+      text = text.replace(def[0], "");
+      text = text.replace(new RegExp(`!\\[[^\\]]*\\]\\[${escapeRegExp(def[1])}\\]\\n?`, "g"), "");
+    }
+    text = text.replace(new RegExp(`!\\[[^\\]]*\\]\\(${src}\\)\\n?`, "g"), "");
+    commitEditorText(text.replace(/\n{3,}/g, "\n\n"), null);
+    closeCrop();
+  });
+
+  btnCancelCrop.addEventListener("click", closeCrop);
+  btnCloseCrop.addEventListener("click", closeCrop);
+  cropModal.addEventListener("click", (e) => { if (e.target === cropModal) closeCrop(); });
 
   // --- 8. Export Continuous PDF ---
 
@@ -640,7 +926,9 @@ document.addEventListener("DOMContentLoaded", () => {
   // Escape closes the topmost panel
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (batchModal.classList.contains("active")) {
+    if (cropModal.classList.contains("active")) {
+      closeCrop();
+    } else if (batchModal.classList.contains("active")) {
       closeBatchModal();
     } else if (customizerDrawer.classList.contains("active")) {
       customizerDrawer.classList.remove("active");
